@@ -40,6 +40,21 @@ sha256 4c118ee9cc8e87ed58d9696dcc35b4e4dbe0a0e661416c5b3646178ccc82bfb3
 3. `smoke-boot.py bios|uefi <iso>` — boot it to a login prompt.
 4. `cpu-probe.sh <iso>` — run the chain under an emulated baseline CPU.
 
+Both image builders now have a hard ownership gate. They refuse to package
+unless `AETHER_OWNERSHIP_MANIFEST` names a complete reviewed manifest whose
+`package_migration.py check` passes for the root being packed: `apt-root` for
+`build-package-manager-iso.sh`, and the merged tree for `build-unified-iso.sh`.
+`AETHER_MIGRATION_CHECK` can override the checker path (default:
+`$BASE/project/src/updates/package_migration.py`). `AETHER_GENERATED_RULES`
+selects the reviewed generated-file patterns (default:
+`$BASE/project/build/apt/package-rules.json`); without it the two generated
+`/boot/grub` files still count as unowned and the gate stays closed.
+The manifest must describe the exact merged root, not a different base. This
+intentionally invalidates older synthetic-database build commands; a development
+image with an unmigrated database must not be presented as update-enabled. The
+current 0.3.2 snapshot predates the gate and remains labeled as requiring
+migration.
+
 Each script writes its transcript to `$BASE/logs/apt/NNN-*.log`.
 
 ## Why the unified image is a union, not a rebuild

@@ -1,0 +1,706 @@
+{
+  "schema": 1,
+  "generated": [
+    "/etc/ld.so.cache",
+    "/var/cache/ldconfig/**",
+    "/usr/share/info/dir",
+    "/boot/grub/grub.cfg",
+    "/boot/grub/grubenv"
+  ],
+  "overrides": {
+    "/usr/bin/libtool": "libtool",
+    "/usr/bin/lpunlock": "expect",
+    "/usr/bin/pkcheck": "polkit",
+    "/usr/lib/cups/backend/bluetooth": "bluez",
+    "/usr/lib/xorg/protocol.txt": "xorg-server",
+    "/usr/share/man/man1/Xserver.1": "xorg-server"
+  },
+  "override_prefixes": [
+    [
+      "/usr/lib/udev/hwdb.d/",
+      "hwdata"
+    ]
+  ],
+  "patterns": {
+    "dpkg": {
+      "version": "1.23.11",
+      "patterns": [
+        "/usr/bin/dpkg*",
+        "/usr/lib/dpkg/**",
+        "/usr/share/dpkg/**",
+        "/usr/share/doc/dpkg/**",
+        "/usr/share/man/man1/dpkg*",
+        "/usr/share/man/man5/dpkg*",
+        "/usr/share/man/man7/dpkg*",
+        "/usr/share/locale/*/LC_MESSAGES/dpkg.mo",
+        "/etc/dpkg/**"
+      ]
+    },
+    "apt": {
+      "version": "3.3.3",
+      "patterns": [
+        "/usr/bin/apt*",
+        "/usr/lib/libapt-*.so*",
+        "/usr/libexec/apt/**",
+        "/usr/lib/apt/**",
+        "/usr/include/apt-pkg/**",
+        "/usr/include/apt-inst/**",
+        "/usr/lib/pkgconfig/apt-*.pc",
+        "/usr/share/man/man1/apt*",
+        "/usr/share/man/man5/apt*",
+        "/usr/share/man/man7/apt*",
+        "/usr/share/man/man8/apt*",
+        "/usr/share/doc/apt/**",
+        "/etc/apt/**",
+        "/usr/share/locale/*/LC_MESSAGES/apt.mo"
+      ]
+    },
+    "packagekit": {
+      "version": "1.4.0",
+      "patterns": [
+        "/usr/libexec/packagekitd",
+        "/usr/lib/packagekit-backend/**",
+        "/usr/lib/libpackagekit*",
+        "/usr/bin/pkgcli",
+        "/usr/bin/pkmon",
+        "/usr/include/packagekit/**",
+        "/usr/share/dbus-1/system-services/org.freedesktop.PackageKit*",
+        "/usr/share/dbus-1/system.d/org.freedesktop.PackageKit.conf",
+        "/usr/share/polkit-1/actions/org.freedesktop.packagekit.*",
+        "/usr/share/PackageKit/**",
+        "/usr/lib/systemd/system/packagekit*",
+        "/etc/PackageKit/**",
+        "/usr/share/bash-completion/completions/pkcli",
+        "/usr/share/man/man1/pkcli*",
+        "/usr/share/man/man8/packagekitd*"
+      ]
+    },
+    "packagekitqt6": {
+      "version": "1.1.4",
+      "patterns": [
+        "/usr/lib/libpackagekitqt6.so*",
+        "/usr/lib/cmake/packagekitqt6/**",
+        "/usr/lib/pkgconfig/packagekitqt6.pc",
+        "/usr/include/PackageKitQt/**"
+      ]
+    },
+    "appstream": {
+      "version": "1.0.5",
+      "patterns": [
+        "/usr/lib/libappstream.so*",
+        "/usr/lib/libAppStreamQt.so*",
+        "/usr/lib/cmake/AppStreamQt/**",
+        "/usr/bin/appstreamcli",
+        "/usr/include/AppStream/**",
+        "/usr/include/AppStreamQt/**",
+        "/usr/lib/pkgconfig/appstream.pc",
+        "/usr/share/man/man1/appstreamcli*"
+      ]
+    },
+    "libxmlb": {
+      "version": "0.3.29",
+      "patterns": [
+        "/usr/lib/libxmlb.so*",
+        "/usr/include/libxmlb-2/**",
+        "/usr/lib/pkgconfig/xmlb.pc",
+        "/usr/lib/cmake/xmlb/**",
+        "/usr/bin/xb-tool",
+        "/usr/share/man/man1/xb-tool*"
+      ]
+    },
+    "libyaml": {
+      "version": "0.2.5",
+      "patterns": [
+        "/usr/lib/libyaml*",
+        "/usr/include/yaml.h",
+        "/usr/lib/pkgconfig/yaml-0.1.pc"
+      ]
+    },
+    "jansson": {
+      "version": "2.15.1",
+      "patterns": [
+        "/usr/lib/libjansson.so*",
+        "/usr/include/jansson*.h",
+        "/usr/include/jansson/**",
+        "/usr/lib/pkgconfig/jansson.pc",
+        "/usr/lib/cmake/jansson/**"
+      ]
+    },
+    "libmd": {
+      "version": "1.1.0",
+      "patterns": [
+        "/usr/lib/libmd.so*",
+        "/usr/lib/pkgconfig/libmd.pc",
+        "/usr/include/md5.h",
+        "/usr/include/sha1.h",
+        "/usr/include/sha2.h",
+        "/usr/include/rmd160.h"
+      ]
+    },
+    "xxhash": {
+      "version": "0.8.2",
+      "patterns": [
+        "/usr/lib/libxxhash.so*",
+        "/usr/include/xxhash.h",
+        "/usr/bin/xxhsum",
+        "/usr/bin/xxh128sum",
+        "/usr/lib/pkgconfig/libxxhash.pc",
+        "/usr/lib/cmake/xxHash/**",
+        "/usr/share/man/man1/xxhsum*"
+      ]
+    },
+    "triehash": {
+      "version": "0.3",
+      "patterns": [
+        "/usr/bin/triehash",
+        "/usr/share/triehash/**",
+        "/usr/share/man/man1/triehash*"
+      ]
+    },
+    "libdb5.3": {
+      "version": "5.3.28",
+      "patterns": [
+        "/usr/lib/libdb-5.3.so",
+        "/usr/lib/libdb.so",
+        "/usr/include/db.h",
+        "/usr/include/db_185.h",
+        "/usr/include/db_cxx.h"
+      ]
+    },
+    "grub": {
+      "version": "",
+      "patterns": [
+        "/boot/grub/**",
+        "/usr/lib/grub/**",
+        "/usr/share/grub/**",
+        "/usr/bin/grub*",
+        "/usr/sbin/grub*",
+        "/etc/grub.d/**",
+        "/etc/default/grub"
+      ]
+    },
+    "plasma-discover": {
+      "version": "6.3.6",
+      "patterns": [
+        "/usr/bin/plasma-discover*",
+        "/usr/lib/plasma-discover/**",
+        "/usr/plugins/discover/**",
+        "/usr/plugins/discover-notifier/**",
+        "/usr/plugins/plasma/kcms/systemsettings/kcm_updates.so",
+        "/usr/lib/libexec/DiscoverNotifier",
+        "/usr/libexec/DiscoverNotifier",
+        "/usr/share/applications/org.kde.discover*",
+        "/usr/share/icons/hicolor/*/apps/plasmadiscover.*",
+        "/usr/share/metainfo/org.kde.discover*",
+        "/usr/share/libdiscover/**",
+        "/usr/share/knotifications6/discoverabstractnotifier.notifyrc",
+        "/usr/share/qlogging-categories6/discover.categories",
+        "/usr/share/kxmlgui5/plasmadiscover/**",
+        "/usr/share/locale/*/LC_MESSAGES/libdiscover.mo",
+        "/usr/share/locale/*/LC_MESSAGES/plasma-discover*.mo",
+        "/etc/xdg/autostart/org.kde.discover.notifier.desktop"
+      ]
+    },
+    "libxml2": {
+      "version": "",
+      "patterns": [
+        "/usr/lib/libxml2.so*",
+        "/usr/bin/xml2-config",
+        "/usr/bin/xmllint",
+        "/usr/include/libxml2/**",
+        "/usr/lib/pkgconfig/libxml-2.0.pc",
+        "/usr/lib/cmake/libxml2*/**",
+        "/usr/share/man/man1/xml2-config*",
+        "/usr/share/man/man1/xmllint*",
+        "/usr/bin/xmlcatalog"
+      ]
+    },
+    "libxslt": {
+      "version": "",
+      "patterns": [
+        "/usr/lib/libxslt.so*",
+        "/usr/lib/libexslt.so*",
+        "/usr/bin/xsltproc",
+        "/usr/include/libxslt/**",
+        "/usr/include/libexslt/**",
+        "/usr/lib/pkgconfig/libxslt.pc",
+        "/usr/lib/pkgconfig/libexslt.pc",
+        "/usr/share/man/man1/xsltproc*",
+        "/usr/bin/xslt-config"
+      ]
+    },
+    "libidn2": {
+      "version": "",
+      "patterns": [
+        "/usr/lib/libidn2.so*",
+        "/usr/include/idn2.h",
+        "/usr/lib/pkgconfig/libidn2.pc",
+        "/usr/bin/idn2"
+      ]
+    },
+    "libpsl": {
+      "version": "",
+      "patterns": [
+        "/usr/lib/libpsl.so*",
+        "/usr/include/libpsl.h",
+        "/usr/lib/pkgconfig/libpsl.pc",
+        "/usr/bin/psl",
+        "/usr/bin/psl-make-dafsa"
+      ]
+    },
+    "libtasn1": {
+      "version": "",
+      "patterns": [
+        "/usr/lib/libtasn1.so*",
+        "/usr/include/libtasn1.h",
+        "/usr/lib/pkgconfig/libtasn1.pc",
+        "/usr/bin/asn1Parser",
+        "/usr/bin/asn1Coding",
+        "/usr/bin/asn1Decoding"
+      ]
+    },
+    "libunistring": {
+      "version": "",
+      "patterns": [
+        "/usr/lib/libunistring.so*",
+        "/usr/lib/pkgconfig/libunistring.pc",
+        "/usr/include/unicase.h",
+        "/usr/include/unictype.h",
+        "/usr/include/uniconv.h",
+        "/usr/include/unigbrk.h",
+        "/usr/include/unilbrk.h",
+        "/usr/include/uniname.h",
+        "/usr/include/uninorm.h",
+        "/usr/include/unistdio.h",
+        "/usr/include/unistr.h",
+        "/usr/include/unistring.h",
+        "/usr/include/unitypes.h",
+        "/usr/include/uniwidth.h"
+      ]
+    },
+    "ffmpeg": {
+      "version": "",
+      "patterns": [
+        "/usr/bin/ffmpeg",
+        "/usr/bin/ffprobe",
+        "/usr/bin/ffplay",
+        "/usr/lib/libavcodec.so*",
+        "/usr/lib/libavdevice.so*",
+        "/usr/lib/libavfilter.so*",
+        "/usr/lib/libavformat.so*",
+        "/usr/lib/libavutil.so*",
+        "/usr/lib/libavresample.so*",
+        "/usr/lib/libswresample.so*",
+        "/usr/lib/libswscale.so*",
+        "/usr/lib/libpostproc.so*",
+        "/usr/include/libavcodec/**",
+        "/usr/include/libavdevice/**",
+        "/usr/include/libavfilter/**",
+        "/usr/include/libavformat/**",
+        "/usr/include/libavutil/**",
+        "/usr/include/libswresample/**",
+        "/usr/include/libswscale/**",
+        "/usr/lib/pkgconfig/libav*.pc",
+        "/usr/lib/pkgconfig/libsw*.pc",
+        "/usr/lib/pkgconfig/libpostproc.pc",
+        "/usr/share/ffmpeg/**",
+        "/usr/share/man/man1/ffmpeg*"
+      ]
+    },
+    "cups": {
+      "version": "",
+      "patterns": [
+        "/usr/lib/libcups*.so*",
+        "/usr/lib/cups/**",
+        "/usr/sbin/cups*",
+        "/usr/bin/cups*",
+        "/usr/bin/lp",
+        "/usr/bin/lpadmin",
+        "/usr/bin/lpc",
+        "/usr/bin/lpinfo",
+        "/usr/bin/lpmove",
+        "/usr/bin/lpoptions",
+        "/usr/bin/lppasswd",
+        "/usr/bin/lpq",
+        "/usr/bin/lpr",
+        "/usr/bin/lprm",
+        "/usr/bin/lpstat",
+        "/usr/bin/cancel",
+        "/usr/bin/ipptool",
+        "/usr/bin/ppdc",
+        "/usr/bin/ppdhtml",
+        "/usr/bin/ppdi",
+        "/usr/bin/ppdmerge",
+        "/usr/bin/ppdpo",
+        "/usr/include/cups/**",
+        "/usr/lib/pkgconfig/cups.pc",
+        "/usr/share/cups/**",
+        "/etc/cups/**",
+        "/usr/lib/systemd/system/cups*",
+        "/usr/sbin/lpadmin",
+        "/usr/sbin/lpc",
+        "/usr/sbin/lpinfo",
+        "/usr/sbin/lpmove",
+        "/usr/bin/ippfind",
+        "/usr/bin/ippeveprinter"
+      ]
+    },
+    "dasbus": {
+      "version": "",
+      "patterns": [
+        "/usr/lib/python*/site-packages/dasbus/**",
+        "/usr/lib/python*/site-packages/dasbus-*.dist-info/**"
+      ]
+    },
+    "hwdata": {
+      "version": "",
+      "patterns": [
+        "/usr/share/hwdata/**",
+        "/usr/lib/udev/hwdb.d/**"
+      ]
+    },
+    "lfs-release": {
+      "version": "",
+      "patterns": [
+        "/etc/lfs-release",
+        "/etc/lsb-release",
+        "/etc/os-release"
+      ]
+    },
+    "docbook-45-xml": {
+      "version": "",
+      "patterns": [
+        "/usr/share/xml/docbook/xml-dtd-4.5/**",
+        "/etc/xml/**"
+      ]
+    },
+    "docbook-xsl": {
+      "version": "",
+      "patterns": [
+        "/usr/share/xml/docbook/xsl-stylesheets*/**"
+      ]
+    },
+    "kernel": {
+      "version": "",
+      "patterns": [
+        "/boot/vmlinuz*",
+        "/boot/System.map*",
+        "/boot/config*",
+        "/usr/lib/modules/**"
+      ]
+    },
+    "aether-runtime": {
+      "version": "",
+      "patterns": [
+        "/usr/bin/aether-installer",
+        "/usr/bin/aether-live-welcome",
+        "/usr/bin/aether-login",
+        "/usr/bin/aether-pilot",
+        "/usr/bin/aether-pilot-ui",
+        "/usr/bin/aether-session",
+        "/usr/bin/aether-system-status",
+        "/usr/bin/aether-virtualbox-session",
+        "/usr/bin/aether-vmware-session",
+        "/usr/bin/aether-vmware-tools",
+        "/usr/lib/aether-initramfs/start-splash",
+        "/usr/lib/aether-initramfs/unlock-root",
+        "/usr/lib/aether-secureboot/libcrypto.so.3",
+        "/usr/lib/aether-secureboot/libz.so.1",
+        "/usr/lib/aether-secureboot/libzstd.so.1"
+      ]
+    },
+    "xorg-server": {
+      "version": "",
+      "patterns": [
+        "/usr/bin/Xorg"
+      ]
+    },
+    "llvm": {
+      "version": "",
+      "patterns": [
+        "/usr/bin/clang++",
+        "/usr/bin/clang-cl",
+        "/usr/bin/clang-cpp",
+        "/usr/bin/amdgpu-arch",
+        "/usr/bin/nvptx-arch"
+      ]
+    },
+    "qtbase": {
+      "version": "",
+      "patterns": [
+        "/usr/bin/qmake6",
+        "/usr/bin/qtdiag6",
+        "/usr/bin/qtpaths6",
+        "/usr/bin/androiddeployqt6",
+        "/usr/bin/wasmdeployqt6"
+      ]
+    },
+    "sudo": {
+      "version": "",
+      "patterns": [
+        "/usr/bin/sudo",
+        "/usr/bin/sudoreplay",
+        "/usr/bin/cvtsudoers",
+        "/usr/sbin/visudo",
+        "/usr/sbin/sudo_logsrvd",
+        "/usr/sbin/sudo_sendlog",
+        "/usr/lib/sudo/audit_json.so",
+        "/usr/lib/sudo/group_file.so",
+        "/usr/lib/sudo/libsudo_util.so.0.0.0",
+        "/usr/lib/sudo/sudo_intercept.so",
+        "/usr/lib/sudo/sudo_noexec.so",
+        "/usr/lib/sudo/sudoers.so",
+        "/usr/lib/sudo/system_group.so"
+      ]
+    },
+    "wpa_supplicant": {
+      "version": "",
+      "patterns": [
+        "/usr/sbin/wpa_cli",
+        "/usr/sbin/wpa_passphrase",
+        "/usr/sbin/wpa_supplicant"
+      ]
+    },
+    "lm-sensors": {
+      "version": "",
+      "patterns": [
+        "/usr/bin/sensors",
+        "/usr/bin/sensors-conf-convert",
+        "/usr/sbin/fancontrol",
+        "/usr/sbin/pwmconfig",
+        "/usr/sbin/sensors-detect",
+        "/usr/lib/libsensors.so.5.0.0"
+      ]
+    },
+    "pciutils": {
+      "version": "",
+      "patterns": [
+        "/usr/bin/lspci",
+        "/usr/sbin/setpci",
+        "/usr/sbin/update-pciids",
+        "/usr/sbin/pcilmr"
+      ]
+    },
+    "nasm": {
+      "version": "",
+      "patterns": [
+        "/usr/bin/nasm",
+        "/usr/bin/ndisasm"
+      ]
+    },
+    "nettle": {
+      "version": "",
+      "patterns": [
+        "/usr/bin/nettle-hash",
+        "/usr/bin/nettle-lfib-stream",
+        "/usr/bin/nettle-pbkdf2",
+        "/usr/bin/sexp-conv",
+        "/usr/bin/pkcs1-conv"
+      ]
+    },
+    "p11-kit": {
+      "version": "",
+      "patterns": [
+        "/usr/bin/p11-kit",
+        "/usr/bin/trust",
+        "/usr/lib/libp11-kit.so.0.4.11",
+        "/usr/lib/pkcs11/p11-kit-client.so",
+        "/usr/lib/pkcs11/p11-kit-trust.so"
+      ]
+    },
+    "lua": {
+      "version": "",
+      "patterns": [
+        "/usr/bin/lua",
+        "/usr/bin/luac",
+        "/usr/lib/liblua.so.5.4.8"
+      ]
+    },
+    "lmdb": {
+      "version": "",
+      "patterns": [
+        "/usr/bin/mdb_copy",
+        "/usr/bin/mdb_drop",
+        "/usr/bin/mdb_dump",
+        "/usr/bin/mdb_load",
+        "/usr/bin/mdb_stat",
+        "/usr/lib/liblmdb.so.1.0"
+      ]
+    },
+    "icu": {
+      "version": "",
+      "patterns": [
+        "/usr/bin/derb",
+        "/usr/bin/genbrk",
+        "/usr/bin/gencfu",
+        "/usr/bin/gencnval",
+        "/usr/bin/gendict",
+        "/usr/bin/genrb",
+        "/usr/bin/icuexportdata",
+        "/usr/bin/icuinfo",
+        "/usr/bin/makeconv",
+        "/usr/bin/pkgdata",
+        "/usr/bin/uconv",
+        "/usr/sbin/genccode",
+        "/usr/sbin/gencmn",
+        "/usr/sbin/gennorm2",
+        "/usr/sbin/gensprep",
+        "/usr/sbin/icupkg",
+        "/usr/lib/libicui18n.so.78.3",
+        "/usr/lib/libicuio.so.78.3",
+        "/usr/lib/libicutest.so.78.3",
+        "/usr/lib/libicutu.so.78.3",
+        "/usr/lib/libicuuc.so.78.3"
+      ]
+    },
+    "boost": {
+      "version": "",
+      "patterns": [
+        "/usr/lib/libboost_cobalt.so.1.92.0",
+        "/usr/lib/libboost_cobalt_io.so.1.92.0",
+        "/usr/lib/libboost_cobalt_io_ssl.so.1.92.0",
+        "/usr/lib/libboost_contract.so.1.92.0",
+        "/usr/lib/libboost_coroutine.so.1.92.0",
+        "/usr/lib/libboost_date_time.so.1.92.0",
+        "/usr/lib/libboost_fiber.so.1.92.0",
+        "/usr/lib/libboost_graph.so.1.92.0",
+        "/usr/lib/libboost_iostreams.so.1.92.0",
+        "/usr/lib/libboost_json.so.1.92.0",
+        "/usr/lib/libboost_locale.so.1.92.0",
+        "/usr/lib/libboost_log.so.1.92.0",
+        "/usr/lib/libboost_log_setup.so.1.92.0",
+        "/usr/lib/libboost_math_c99.so.1.92.0",
+        "/usr/lib/libboost_math_c99f.so.1.92.0",
+        "/usr/lib/libboost_math_c99l.so.1.92.0",
+        "/usr/lib/libboost_math_tr1.so.1.92.0",
+        "/usr/lib/libboost_math_tr1f.so.1.92.0",
+        "/usr/lib/libboost_math_tr1l.so.1.92.0",
+        "/usr/lib/libboost_process.so.1.92.0",
+        "/usr/lib/libboost_program_options.so.1.92.0",
+        "/usr/lib/libboost_python314.so.1.92.0",
+        "/usr/lib/libboost_regex.so.1.92.0",
+        "/usr/lib/libboost_serialization.so.1.92.0",
+        "/usr/lib/libboost_stacktrace_addr2line.so.1.92.0",
+        "/usr/lib/libboost_stacktrace_basic.so.1.92.0",
+        "/usr/lib/libboost_stacktrace_from_exception.so.1.92.0",
+        "/usr/lib/libboost_thread.so.1.92.0",
+        "/usr/lib/libboost_type_erasure.so.1.92.0",
+        "/usr/lib/libboost_wave.so.1.92.0",
+        "/usr/lib/libboost_wserialization.so.1.92.0"
+      ]
+    },
+    "wget": {
+      "version": "",
+      "patterns": [
+        "/usr/bin/wget"
+      ]
+    },
+    "mako": {
+      "version": "",
+      "patterns": [
+        "/usr/bin/mako-render"
+      ]
+    },
+    "make-ca": {
+      "version": "",
+      "patterns": [
+        "/usr/sbin/make-ca"
+      ]
+    },
+    "efivar": {
+      "version": "",
+      "patterns": [
+        "/usr/bin/efi-updatevar"
+      ]
+    },
+    "sonic": {
+      "version": "",
+      "patterns": [
+        "/usr/bin/sonic",
+        "/usr/lib/libsonic.a",
+        "/usr/lib/libsonic.so.0.3.0"
+      ]
+    },
+    "libpcap": {
+      "version": "",
+      "patterns": [
+        "/usr/lib/libpcap.so.1.10.6"
+      ]
+    },
+    "libvpx": {
+      "version": "",
+      "patterns": [
+        "/usr/lib/libvpx.so.12.0.0"
+      ]
+    },
+    "duktape": {
+      "version": "",
+      "patterns": [
+        "/usr/lib/libduktape.so.207.20700",
+        "/usr/lib/libduktaped.so.207.20700"
+      ]
+    },
+    "lxml": {
+      "version": "",
+      "patterns": [
+        "/usr/lib/python3.14/site-packages/lxml/_elementpath.cpython-314-x86_64-linux-gnu.so",
+        "/usr/lib/python3.14/site-packages/lxml/builder.cpython-314-x86_64-linux-gnu.so",
+        "/usr/lib/python3.14/site-packages/lxml/etree.cpython-314-x86_64-linux-gnu.so",
+        "/usr/lib/python3.14/site-packages/lxml/html/_difflib.cpython-314-x86_64-linux-gnu.so",
+        "/usr/lib/python3.14/site-packages/lxml/html/diff.cpython-314-x86_64-linux-gnu.so",
+        "/usr/lib/python3.14/site-packages/lxml/objectify.cpython-314-x86_64-linux-gnu.so",
+        "/usr/lib/python3.14/site-packages/lxml/sax.cpython-314-x86_64-linux-gnu.so"
+      ]
+    },
+    "perl-file-sharedir": {
+      "version": "",
+      "patterns": [
+        "/usr/lib/perl5/5.44/site_perl/File/ShareDir.pm",
+        "/usr/lib/perl5/5.44/site_perl/auto/share/dist/File-ShareDir/sample.txt",
+        "/usr/lib/perl5/5.44/site_perl/auto/share/dist/File-ShareDir/subdir/sample.txt"
+      ]
+    },
+    "perl-xml-parser": {
+      "version": "",
+      "patterns": [
+        "/usr/lib/perl5/5.44/site_perl/auto/XML/Parser/Expat/Expat.so"
+      ]
+    },
+    "glibc": {
+      "version": "",
+      "patterns": [
+        "/usr/lib/ld-linux-x86-64.so.2.dbg",
+        "/usr/lib/libc.so.6.dbg",
+        "/usr/lib/libthread_db.so.1.dbg"
+      ]
+    },
+    "gcc": {
+      "version": "",
+      "patterns": [
+        "/usr/lib/libatomic.so.1.2.0.dbg",
+        "/usr/lib/libitm.so.1.0.0.dbg",
+        "/usr/lib/libquadmath.so.0.0.0.dbg",
+        "/usr/lib/libstdc++.so.6.0.36.dbg"
+      ]
+    },
+    "plasma-workspace": {
+      "version": "",
+      "patterns": [
+        "/usr/bin/aurasearch"
+      ]
+    },
+    "perl": {
+      "version": "",
+      "patterns": [
+        "/usr/sbin/escapesrc"
+      ]
+    },
+    "i2c-tools": {
+      "version": "",
+      "patterns": [
+        "/usr/sbin/isadump",
+        "/usr/sbin/isaset"
+      ]
+    }
+  }
+}

@@ -144,3 +144,24 @@ assets must match their source revision and verification checksums.
   items 1-7 or 9-12 above: there is still no deployed update repository or
   production trust, no physical-hardware validation, and the UEFI graphical
   session was not confirmed. The VM is deliberately BIOS-only for this snapshot.
+- Added `src/updates/bootstrap_packages.py`, which derives real `.deb` payloads
+  from a verified image root plus the surviving jhalfs/desktop install records.
+  Ownership rules now live in one reviewed file (`build/apt/package-rules.json`)
+  shared with the legacy `gen-dpkg-db.py`. Against the reconstructed 0.3 desktop
+  root it produces 444 packages covering 193,289 files with no ownership
+  conflicts and explicit `Depends` from ELF `DT_NEEDED`. Explicit reviewed
+  ownership for the remaining components (Aether runtime, sudo, wpa_supplicant,
+  boost, ICU, LLVM, Qt, perl modules and others) leaves no unowned critical
+  file. The set was installed into the reconstructed root with dpkg (444
+  installed, `dpkg --audit` clean), `package_migration.py check` passes with
+  manifest digest `89e447e9b888863d…`, and the migrated root now lives at
+  `/opt/aether/build/apt-root`. The published 0.3 image is unchanged. The plan
+  also found a build-host path leak: `/usr/lib/modules/<version>/build` is an
+  absolute symlink into `/opt/aether/build`, which would have pulled 108,018
+  host files into packages.
+- Added authoritative package ownership/dependency migration tooling. It builds
+  manifests from real `.deb` payloads, verifies every payload digest and
+  dependency, and performs a backed-up offline metadata migration or rollback.
+  The updater now refuses to check a database that still contains synthetic
+  records. This is implementation evidence only; the current image has not been
+  migrated and no repository was attached.

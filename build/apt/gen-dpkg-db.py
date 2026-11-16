@@ -27,6 +27,7 @@ disposable chroot rootfs, never into a published image.
 """
 import glob
 import hashlib
+import json
 import os
 import re
 import sys
@@ -38,6 +39,11 @@ DLOGS = "/opt/aether/build/native-desktop/logs"
 INFO = os.path.join(ROOT, "var/lib/dpkg/info")
 STATUS = os.path.join(ROOT, "var/lib/dpkg/status")
 MAINTAINER = "Aether synthetic DB <noreply@aether.invalid>"
+RULES_PATH = os.environ.get(
+    "AETHER_PACKAGE_RULES",
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), "package-rules.json"),
+)
+RULES = json.load(open(RULES_PATH, encoding="utf-8"))
 
 
 def sanitize(name):
@@ -170,10 +176,15 @@ def paths_from_line(line):
                     and not t.startswith("/bin/sh")]
         if mq:
             d = mq.group(1)
-            for t in toks[:-1]:
-                b = _basename_ok(t)
-                if b:
-                    out.add(d.rstrip("/") + "/" + b)
+            if not d.startswith("/"):
+                return out
+            if d.endswith("/") or os.path.isdir(ROOT + d):
+                for t in toks[:-1]:
+                    b = _basename_ok(t)
+                    if b:
+                        out.add(d.rstrip("/") + "/" + b)
+            else:
+                out.add(d)
         elif abspaths:
             out.add(abspaths[-1])
     return out
@@ -202,163 +213,19 @@ if os.path.isdir(DLOGS):
             p["version"] = ver
 
 
-# ---- the apt chain added by this branch -------------------------------------
-def add(name, version, patterns):
-    p = pkg(name)
-    p["version"] = version
-    p["src"] = "apt-chain"
-    for pat in patterns:
-        for path in glob.glob(ROOT + pat, recursive=True):
-            if os.path.isfile(path) or os.path.islink(path):
-                p["files"].add(path[len(ROOT):])
-    return p
-
-
-add("dpkg", "1.23.11", [
-    "/usr/bin/dpkg*", "/usr/lib/dpkg/**", "/usr/share/dpkg/**",
-    "/usr/share/doc/dpkg/**", "/usr/share/man/man1/dpkg*",
-    "/usr/share/man/man5/dpkg*", "/usr/share/man/man7/dpkg*",
-    "/usr/share/locale/*/LC_MESSAGES/dpkg.mo", "/etc/dpkg/**",
-])
-add("apt", "3.3.3", [
-    "/usr/bin/apt*", "/usr/lib/libapt-*.so*", "/usr/libexec/apt/**", "/usr/lib/apt/**",
-    "/usr/include/apt-pkg/**", "/usr/include/apt-inst/**", "/usr/lib/pkgconfig/apt-*.pc",
-    "/usr/share/man/man1/apt*", "/usr/share/man/man5/apt*", "/usr/share/man/man7/apt*",
-    "/usr/share/man/man8/apt*", "/usr/share/doc/apt/**", "/etc/apt/**",
-    "/usr/share/locale/*/LC_MESSAGES/apt.mo",
-])
-add("packagekit", "1.4.0", [
-    "/usr/libexec/packagekitd", "/usr/lib/packagekit-backend/**", "/usr/lib/libpackagekit*",
-    "/usr/bin/pkgcli", "/usr/bin/pkcheck", "/usr/bin/pkmon", "/usr/include/packagekit/**",
-    "/usr/share/dbus-1/system-services/org.freedesktop.PackageKit*",
-    "/usr/share/dbus-1/system.d/org.freedesktop.PackageKit.conf",
-    "/usr/share/polkit-1/actions/org.freedesktop.packagekit.*",
-    "/usr/share/PackageKit/**", "/usr/lib/systemd/system/packagekit*", "/etc/PackageKit/**",
-    "/usr/share/bash-completion/completions/pkcli",
-    "/usr/share/man/man1/pkcli*", "/usr/share/man/man8/packagekitd*",
-])
-add("packagekitqt6", "1.1.4", [
-    "/usr/lib/libpackagekitqt6.so*", "/usr/lib/cmake/packagekitqt6/**",
-    "/usr/lib/pkgconfig/packagekitqt6.pc", "/usr/include/PackageKitQt/**",
-])
-add("appstream", "1.0.5", [
-    "/usr/lib/libappstream.so*", "/usr/lib/libAppStreamQt.so*",
-    "/usr/lib/cmake/AppStreamQt/**", "/usr/bin/appstreamcli", "/usr/include/AppStream/**",
-    "/usr/include/AppStreamQt/**", "/usr/lib/pkgconfig/appstream.pc",
-    "/usr/share/man/man1/appstreamcli*",
-])
-add("libxmlb", "0.3.29", [
-    "/usr/lib/libxmlb.so*", "/usr/include/libxmlb-2/**", "/usr/lib/pkgconfig/xmlb.pc",
-    "/usr/lib/cmake/xmlb/**", "/usr/bin/xb-tool", "/usr/share/man/man1/xb-tool*",
-])
-add("libyaml", "0.2.5", [
-    "/usr/lib/libyaml*", "/usr/include/yaml.h", "/usr/lib/pkgconfig/yaml-0.1.pc",
-])
-add("jansson", "2.15.1", [
-    "/usr/lib/libjansson.so*", "/usr/include/jansson*.h", "/usr/include/jansson/**",
-    "/usr/lib/pkgconfig/jansson.pc", "/usr/lib/cmake/jansson/**",
-])
-add("libmd", "1.1.0", [
-    "/usr/lib/libmd.so*", "/usr/lib/pkgconfig/libmd.pc", "/usr/include/md5.h",
-    "/usr/include/sha1.h", "/usr/include/sha2.h", "/usr/include/rmd160.h",
-])
-add("xxhash", "0.8.2", [
-    "/usr/lib/libxxhash.so*", "/usr/include/xxhash.h", "/usr/bin/xxhsum", "/usr/bin/xxh128sum",
-    "/usr/lib/pkgconfig/libxxhash.pc", "/usr/lib/cmake/xxHash/**", "/usr/share/man/man1/xxhsum*",
-])
-add("triehash", "0.3", [
-    "/usr/bin/triehash", "/usr/share/triehash/**", "/usr/share/man/man1/triehash*",
-])
-add("libdb5.3", "5.3.28", [
-    "/usr/lib/libdb-5.3.so", "/usr/lib/libdb.so", "/usr/include/db.h",
-    "/usr/include/db_185.h", "/usr/include/db_cxx.h",
-])
-add("plasma-discover", "6.3.6", [
-    "/usr/bin/plasma-discover*", "/usr/lib/plasma-discover/**", "/usr/plugins/discover/**",
-    "/usr/plugins/discover-notifier/**",
-    "/usr/plugins/plasma/kcms/systemsettings/kcm_updates.so",
-    "/usr/lib/libexec/DiscoverNotifier", "/usr/libexec/DiscoverNotifier",
-    "/usr/share/applications/org.kde.discover*",
-    "/usr/share/icons/hicolor/*/apps/plasmadiscover.*",
-    "/usr/share/metainfo/org.kde.discover*", "/usr/share/libdiscover/**",
-    "/usr/share/knotifications6/discoverabstractnotifier.notifyrc",
-    "/usr/share/qlogging-categories6/discover.categories",
-    "/usr/share/kxmlgui5/plasmadiscover/**",
-    "/usr/share/locale/*/LC_MESSAGES/libdiscover.mo",
-    "/usr/share/locale/*/LC_MESSAGES/plasma-discover*.mo",
-    "/etc/xdg/autostart/org.kde.discover.notifier.desktop",
-])
-
-
-# ---- BLFS/base packages with no surviving per-file log: known install sets ---
-def add_base(name, patterns):
-    p = pkg(name)
+# ---- components whose install sets are recorded in the shared rule source ----
+for _name, _entry in RULES["patterns"].items():
+    p = pkg(_name)
     if not p:
-        return
+        continue
+    if _entry.get("version"):
+        p["version"] = normver(_entry["version"])
     if not p["src"]:
-        p["src"] = "BLFS"
-    for pat in patterns:
-        for path in glob.glob(ROOT + pat, recursive=True):
+        p["src"] = "rules"
+    for _pattern in _entry["patterns"]:
+        for path in glob.glob(ROOT + _pattern, recursive=True):
             if os.path.isfile(path) or os.path.islink(path):
                 p["files"].add(path[len(ROOT):])
-
-
-add_base("libxml2", [
-    "/usr/lib/libxml2.so*", "/usr/bin/xml2-config", "/usr/bin/xmllint",
-    "/usr/include/libxml2/**", "/usr/lib/pkgconfig/libxml-2.0.pc",
-    "/usr/lib/cmake/libxml2*/**", "/usr/share/man/man1/xml2-config*",
-    "/usr/share/man/man1/xmllint*",
-])
-add_base("libxslt", [
-    "/usr/lib/libxslt.so*", "/usr/lib/libexslt.so*", "/usr/bin/xsltproc",
-    "/usr/include/libxslt/**", "/usr/include/libexslt/**",
-    "/usr/lib/pkgconfig/libxslt.pc", "/usr/lib/pkgconfig/libexslt.pc",
-    "/usr/share/man/man1/xsltproc*",
-])
-add_base("libidn2", [
-    "/usr/lib/libidn2.so*", "/usr/include/idn2.h", "/usr/lib/pkgconfig/libidn2.pc",
-    "/usr/bin/idn2",
-])
-add_base("libpsl", [
-    "/usr/lib/libpsl.so*", "/usr/include/libpsl.h", "/usr/lib/pkgconfig/libpsl.pc",
-    "/usr/bin/psl",
-])
-add_base("libtasn1", [
-    "/usr/lib/libtasn1.so*", "/usr/include/libtasn1.h",
-    "/usr/lib/pkgconfig/libtasn1.pc", "/usr/bin/asn1Parser", "/usr/bin/asn1Coding",
-    "/usr/bin/asn1Decoding",
-])
-add_base("libunistring", [
-    "/usr/lib/libunistring.so*", "/usr/include/uni*.h", "/usr/include/unitypes.h",
-    "/usr/lib/pkgconfig/libunistring.pc",
-]
-)
-add_base("ffmpeg", [
-    "/usr/bin/ffmpeg", "/usr/bin/ffprobe", "/usr/bin/ffplay",
-    "/usr/lib/libav*.so*", "/usr/lib/libsw*.so*", "/usr/lib/libpostproc.so*",
-    "/usr/include/libav*/**", "/usr/include/libswresample/**",
-    "/usr/include/libswscale/**", "/usr/lib/pkgconfig/libav*.pc",
-    "/usr/lib/pkgconfig/libsw*.pc", "/usr/lib/pkgconfig/libpostproc.pc",
-    "/usr/share/ffmpeg/**", "/usr/share/man/man1/ffmpeg*",
-])
-add_base("cups", [
-    "/usr/lib/libcups*.so*", "/usr/lib/cups/**", "/usr/sbin/cups*",
-    "/usr/bin/cups*", "/usr/bin/lp*", "/usr/bin/ipptool", "/usr/bin/ppdc",
-    "/usr/bin/ppdhtml", "/usr/bin/ppdi", "/usr/bin/ppdmerge", "/usr/bin/ppdpo",
-    "/usr/include/cups/**", "/usr/lib/pkgconfig/cups.pc", "/usr/share/cups/**",
-    "/etc/cups/**", "/usr/lib/systemd/system/cups*",
-])
-add_base("dasbus", [
-    "/usr/lib/python*/site-packages/dasbus/**",
-    "/usr/lib/python*/site-packages/dasbus-*.dist-info/**",
-])
-add_base("hwdata", ["/usr/share/hwdata/**", "/usr/lib/udev/hwdb.d/**"])
-add_base("lfs-release", ["/etc/lfs-release", "/etc/lsb-release", "/etc/os-release"])
-add_base("docbook-45-xml", ["/usr/share/xml/docbook/xml-dtd-4.5/**", "/etc/xml/**"])
-add_base("docbook-xsl", ["/usr/share/xml/docbook/xsl-stylesheets*/**"])
-add_base("kernel", [
-    "/boot/vmlinuz*", "/boot/System.map*", "/boot/config*", "/usr/lib/modules/**",
-])
 
 
 # ---- prune to files that actually exist, then write the database ------------

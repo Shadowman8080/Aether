@@ -69,6 +69,10 @@ jobs:
         run: python src/pilot/test_pilot.py
       - name: Verify offline inventory boundaries
         run: python src/updates/test_inventory.py
+      - name: Verify package ownership and dependency migration
+        run: python src/updates/test_package_migration.py
+      - name: Verify bootstrap payload derivation from a verified root
+        run: python src/updates/test_bootstrap_packages.py
       - name: Verify network trust boundaries
         run: python src/security/test_network_profiles.py
       - name: Verify diagnostic privacy boundaries

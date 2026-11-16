@@ -152,8 +152,12 @@ separate ext4 system copy with shared home directories, and uses a trial boot
 with fallback and health confirmation. It never restarts automatically.
 
 **Public release trust remains unconfigured.** No production signing keys are
-shipped. Older base package ownership records also need reconciliation before
-core OS updates. Flatpak application sources are configured separately.
+shipped. The package-migration tooling now builds an authoritative ownership
+and dependency manifest from real `.deb` payloads and can audit/migrate an
+offline root. Both image builders require a reviewed `AETHER_OWNERSHIP_MANIFEST` and run the
+fail-closed migration check before packing, but no image build has yet passed
+that gate. Core OS updates remain
+disabled until it does. Flatpak application sources are configured separately.
 
 See [update implementation](../src/updates/README.md),
 [operator key setup](../src/updates/LOCAL-KEY-SETUP.md) and the

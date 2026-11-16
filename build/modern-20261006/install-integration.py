@@ -12,7 +12,7 @@ def enable(unit,target):
  p=root/'etc/systemd/system'/target/(unit);p.parent.mkdir(parents=True,exist_ok=True)
  if not p.exists() and not p.is_symlink():p.symlink_to('../'+unit)
 subprocess.run(['rsync','-aH',str(build/'stage')+'/',str(root)+'/'],check=True)
-for name in ('client.py','repository.py','package_signing.py','release.py','runtime.py','slots.py','make_root.py'):
+for name in ('client.py','repository.py','package_signing.py','release.py','runtime.py','slots.py','make_root.py','inventory.py','package_migration.py'):
  put('updates/'+name,'/usr/lib/aether-updates/'+name)
 subprocess.run(['rsync','-a',str(build/'python')+'/',str(root/'usr/lib/aether-updates/vendor')+'/'],check=True)
 write('/usr/bin/aether-update',"#!/usr/bin/python3\nimport sys\nsys.path[:0]=['/usr/lib/aether-updates','/usr/lib/aether-updates/vendor']\nfrom runtime import main\ntry:main()\nexcept Exception as e:print('Update operation stopped:',str(e),file=sys.stderr);sys.exit(1)\n",0o755)

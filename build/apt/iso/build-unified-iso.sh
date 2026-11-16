@@ -27,7 +27,14 @@ AIROOT=$BASE/build/unified-ai-root
 OUT=$BASE/images/aether-0.3-x86_64-unified.iso
 LOG=$BASE/logs/apt/130-unified-ai-iso.log
 LIST=/tmp/aptroot-only.txt
+# The image ships an OS updater, so a synthetic or incomplete ownership database
+# must stop the build. A complete manifest is produced from real, signed .deb
+# packages and reviewed before this point; there is no synthetic fallback.
+MIGRATION_CHECK=${AETHER_MIGRATION_CHECK:-$BASE/project/src/updates/package_migration.py}
+MIGRATION_MANIFEST=${AETHER_OWNERSHIP_MANIFEST:-}
+GENERATED_RULES=${AETHER_GENERATED_RULES:-$BASE/project/build/apt/package-rules.json}
 
+mkdir -p "$(dirname "$LOG")"
 exec >"$LOG" 2>&1
 echo "=== unified (desktop + AI + package manager) x86_64 ISO ==="
 echo "START $(date -u +%FT%TZ)"
@@ -121,6 +128,24 @@ if [ -x "$AIROOT/usr/bin/aether-apt-check" ]; then
   echo "--- aether-apt-check ---"
   chroot "$AIROOT" /usr/bin/aether-apt-check || { echo "  aether-apt-check failed"; exit 1; }
 fi
+
+# The updater is part of this image. Do not package an image whose documented
+# package authority is still synthetic, even if dpkg --audit happens to be
+# clean. The checker validates the manifest closure and the offline root; the
+# build must not silently fall back to the old synthetic database.
+echo "--- package ownership migration gate ---"
+if [ -z "$MIGRATION_MANIFEST" ]; then
+  echo "  AETHER_OWNERSHIP_MANIFEST is required for an update-enabled image"; exit 1
+fi
+if [ ! -f "$MIGRATION_CHECK" ]; then
+  echo "  migration checker not found: $MIGRATION_CHECK"; exit 1
+fi
+GATE_ARGS=(check --root "$AIROOT" --manifest "$MIGRATION_MANIFEST"
+  --output "$BASE/logs/apt/migration-check.json")
+if [ -f "$GENERATED_RULES" ]; then GATE_ARGS+=(--generated "$GENERATED_RULES"); fi
+python3 "$MIGRATION_CHECK" "${GATE_ARGS[@]}" \
+  || { echo "  package ownership/dependency migration is not ready"; exit 1; }
+
 for d in dev proc sys; do umount "$AIROOT/$d" 2>/dev/null || true; done
 
 # Rebuild the rootfs.

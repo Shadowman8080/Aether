@@ -5,12 +5,17 @@ Public OS updates remain disabled pending operator-provisioned release trust.
 No production release keys have been created. See [local key setup](LOCAL-KEY-SETUP.md).
 The 0.3.2 recovery path passed trial/fallback/health boot checks and failed or
 interrupted installation tests. See the [development record](../../docs/modern-desktop-20261006.md)
-for test scope and remaining limitations, including base package ownership work.
+for test scope and remaining limitations, including the still-required base image migration.
 
 ## What exists
 
 - `package_signing.py`: GnuPG detached package signatures and verification against
   an explicitly pinned full fingerprint. Existing signatures are not overwritten.
+- `package_migration.py`: builds an authoritative file-ownership and dependency
+  manifest from real `.deb` payloads, audits an offline root, and applies a
+  backed-up metadata migration. It never guesses an owner, never runs maintainer
+  scripts and never modifies an image with synthetic records unless every
+  payload file and dependency has been verified.
 - `repository.py`: TUF metadata generation using upstream python-tuf. A new root
   requires at least two distinct root signers. Role keys are supplied by the
   operator; no private keys enter the generated repository. Artifacts and
@@ -28,6 +33,95 @@ for test scope and remaining limitations, including base package ownership work.
   metadata, rollback, mixed repository versions, root quorum, wrong trust,
   architecture/channel mismatch, path escape and cached-file modification.
 
+## Package ownership and dependency migration
+
+The existing 0.3.x image still has the synthetic database described in
+`build/apt/README.md`. Do not enable updates on it. The supported migration
+starts from real, signed `.deb` packages and an offline mounted root:
+
+```text
+python package_migration.py build --packages /path/to/packages --architecture x86_64 --output manifest.json
+python package_migration.py inspect --root /mnt/aether-root --manifest manifest.json --generated ../../build/apt/package-rules.json --output plan.json --require-ready
+python package_migration.py check --root /mnt/aether-root --manifest manifest.json --generated ../../build/apt/package-rules.json --output check.json
+python package_migration.py apply --root /mnt/aether-root --manifest manifest.json --confirm MIGRATE
+python package_migration.py rollback --root /mnt/aether-root --backup /mnt/aether-root/var/lib/aether/ownership-migrations/ID
+```
+
+`build` rejects duplicate ownership, missing dependencies and unsafe payload
+paths. `inspect` reports synthetic records, unowned critical files, files that
+would become unowned, digest mismatches and dependency errors. `--generated`
+takes the reviewed `generated` globs from `build/apt/package-rules.json`; paths
+matching them are reported as `generated_critical` and are never owned by a
+package. `check`, `inspect` and `apply` share that allowance, and it cannot be
+used to excuse an ordinary runtime file. `apply` refuses
+to run unless the plan is ready; it verifies every payload digest, backs up
+`status` and `info`, and writes control data and maintainer scripts without
+executing them. The manifest must be generated from packages whose signatures
+were reviewed; the manifest is not itself a replacement for package signatures.
+The parser reads gzip/xz archives directly and uses the installed `dpkg-deb` to
+read zstd control/data archives on Python versions without a zstd tar reader;
+the fallback only extracts archive streams and never runs maintainer scripts.
+
+At least one image build must use a complete real package set and pass
+`inspect --require-ready` before this image can receive OS updates. The release
+assembler now also rejects a package set with unresolved dependencies or
+colliding file ownership. A release plan may name installed base packages in
+`base_packages` when the release intentionally contains only changed packages.
+
+Both image builders invoke `check --root ... --manifest ...` and refuse to
+assemble an update-enabled image without `AETHER_OWNERSHIP_MANIFEST`. They no
+longer fall back to the synthetic database. `check` without a manifest is a
+lighter preflight for an already-migrated root; it rejects synthetic records,
+unowned critical files, ownership conflicts and malformed dpkg metadata.
+
+## Bootstrapping payloads from a verified image
+
+The base is source-built, so a first complete package set cannot be collected
+from an earlier repository. `bootstrap_packages.py` derives one from a verified
+image root plus the build's own install records (`native-build-metadata/jhalfs/installed-files`,
+`native-desktop/logs/*.log`, and the documented install sets for components that
+left no log):
+
+```text
+python bootstrap_packages.py plan --root /path/to/extracted/rootfs \
+  --lfs-files /opt/aether/build/native-build-metadata/jhalfs/installed-files \
+  --logs /opt/aether/build/native-desktop/logs \
+  --instpkg /path/to/extracted/rootfs/var/lib/jhalfs/BLFS/instpkg.xml \
+  --output bootstrap-plan.json
+python bootstrap_packages.py build --root /path/to/extracted/rootfs \
+  --plan bootstrap-plan.json --output /path/to/packages
+```
+
+`plan` is read-only and records a SHA-256 for every payload file. A path is
+claimed only when a build record names it for that component: unrecorded files
+are reported as unowned, and a path claimed twice stays unpackaged unless a
+reviewed decision in `OVERRIDES` names the owner. Generated files (`ld.so.cache`,
+the `ldconfig` cache, `info/dir`, `grub.cfg`, `grubenv`) are never claimed. The
+plan reports unreadable files, so run it as root on a real build root: a
+non-root extraction cannot read mode 0111 files.
+
+Against the 0.3 desktop image reconstructed from `aether-0.3-x86_64-desktop.iso`,
+the plan covers 193,289 files across 462 components with no ownership conflicts,
+reports the two generated boot files separately, and reports no unowned critical
+file. A further 108,032 paths are reachable only through a symlinked directory
+-- `/usr/lib/modules/<version>/build` points at a build-host kernel tree -- and
+are not claimed. The reviewed rules in `build/apt/package-rules.json` record
+explicit ownership for the components whose install logs did not survive
+(Aether's own runtime, sudo, wpa_supplicant, boost, ICU, LLVM, Qt, perl modules
+and others); the legacy `gen-dpkg-db.py` reads the same file.
+
+The resulting 444-package set was installed into the reconstructed root with
+dpkg (444 installed, `dpkg --audit` clean) and `check` now passes there with
+manifest digest `89e447e9b888863d…`; that root is `/opt/aether/build/apt-root`.
+The published 0.3 image has not been rebuilt from it and still carries the older
+synthetic database.
+
+`build` re-checks every payload digest against the plan before packaging, skips
+components without payload, and writes explicit `Depends` from each ELF file's
+`DT_NEEDED` entries resolved against package ownership. `readelf` is required
+for dependencies; unresolved sonames are reported in the build report, never
+invented.
+
 ## Run the verification
 
 Use an isolated Python environment, install `requirements.txt`, then run:
@@ -39,6 +133,13 @@ python verify.py --output /path/to/validation
 GnuPG and gpgv must be available. Windows tests can use Git for Windows' bundled
 tools. Tests generate disposable keys and remove them afterward. A skipped test
 is not counted as a fully passed validation. No release credential is needed.
+The separate migration regressions run without TUF or GnuPG:
+
+```text
+python test_package_migration.py
+python test_inventory.py
+python test_bootstrap_packages.py
+```
 `dependency-install-report.json` records the actual locally installed dependency
 artifacts and hashes; it is not a Linux dependency lock file.
 

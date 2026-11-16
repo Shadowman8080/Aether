@@ -93,6 +93,48 @@ It is explicitly synthetic: `Section: aether-synthetic`, a generated
 *reason about* the system, not so `apt upgrade` can replace source-built
 packages with unverified binaries.
 
+## Shared ownership rules
+
+`package-rules.json` is the single reviewed source for file ownership rules. It
+is used by both `gen-dpkg-db.py` (the legacy synthetic database) and
+`src/updates/bootstrap_packages.py` (real payload derivation), so the two cannot
+drift apart. It records:
+
+- `patterns` — per-component install globs, including components whose install
+  logs did not survive;
+- `overrides` / `override_prefixes` — ties resolved by review, such as
+  `hwdb.d` belonging to `hwdata` rather than every package that installs a
+  matching file;
+- `generated` — files produced on the target (`ld.so.cache`, the `ldconfig`
+  cache, `info/dir`, `grub.cfg`, `grubenv`) that no package may claim.
+
+`gen-dpkg-db.py` reads it from its own directory, or from `AETHER_PACKAGE_RULES`.
+Editing ownership rules inside either script instead of this file is not
+supported.
+
+### Authoritative migration
+
+`src/updates/package_migration.py` is the replacement path. It reads real
+`.deb` payloads, creates a complete ownership and dependency manifest, audits
+an offline root, and applies a backed-up metadata migration only if every
+critical file is covered and every dependency resolves. `bootstrap_packages.py`
+now derives real payloads from the shipped root and the surviving install
+records; on the reconstructed 0.3 desktop root that set is 444 packages covering
+193,289 files, it was installed with dpkg (`dpkg --audit` clean), and
+`package_migration.py check` passes with manifest digest
+`89e447e9b888863d…`. The migrated root is `/opt/aether/build/apt-root`. The
+published 0.3 image has not been rebuilt from it, so it keeps the old synthetic
+database; do not use that database as an update source.
+
+Both image builders require `AETHER_OWNERSHIP_MANIFEST` and run
+`package_migration.py check` before repacking. This is a deliberate hard stop:
+a clean `dpkg --audit` on a synthetic database is not evidence that an update
+is safe.
+
+The migration deliberately does not execute maintainer scripts during metadata
+conversion. Package scripts are installed for later dpkg operations, but the
+migration itself only adopts files whose digests already match the manifest.
+
 ## Verification
 
 `proof-chain.sh` runs inside the chroot and proves the chain end to end:

@@ -67,9 +67,12 @@ not use Secure Boot. `/boot` is not encrypted. See
 [Secure Boot](secure-boot.md) for the enrollment steps and limits.
 
 Aether checks for OS updates automatically and asks before installation, but the
-public OS update feed remains unconfigured pending release trust and base-package
-inventory work. This is an explicit development limitation. Do not install
-publisher credentials or private signing keys on client machines.
+public OS update feed remains unconfigured pending release trust. A complete real
+package set now exists for the x86_64 desktop root: 444 repackaged components
+installed with dpkg, with `package_migration.py check` passing against manifest
+`89e447e9b888863d…`. The published 0.3 image still contains the older synthetic
+database and has not been rebuilt from that root, so do not update it in place.
+Do not install publisher credentials or private signing keys on client machines.
 
 [2026-11-16 release notes and known limitations](release-20261116.md) explain what
 has been verified. Keep your previous image and backups when evaluating a new build.

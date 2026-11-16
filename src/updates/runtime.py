@@ -23,6 +23,27 @@ def configured():
 def status(value):
  value={**value,'checked_at':time.strftime('%Y-%m-%dT%H:%M:%SZ',time.gmtime()),'automatic_installation':False,'automatic_restart':False}
  slots.atomic(STATUS,value,0o644);return value
+def package_database_ready():
+ # Refuse to offer updates from a database that still contains synthetic
+ # records. The migration tool is the only supported way to adopt a complete
+ # manifest; guessing ownership at update time would be unsafe.
+ query=subprocess.run(['dpkg-query','-W','-f=${db:Status-Abbrev}\t${Package}\t${Section}\t${Maintainer}\n'],capture_output=True,text=True)
+ if query.returncode:
+  raise RuntimeError('Could not inspect the installed package database')
+ installed=0;synthetic=[]
+ for line in query.stdout.splitlines():
+  fields=line.split('\t')
+  if len(fields)>=4 and fields[0].strip()=='ii':
+   installed+=1
+   if fields[2]=='aether-synthetic' or 'synthetic' in fields[3].lower():synthetic.append(fields[1])
+ if not installed:
+  raise RuntimeError('dpkg contains no installed package records; package ownership migration is required')
+ if synthetic:
+  raise RuntimeError('Package ownership migration is required before updates can be checked: '+', '.join(sorted(synthetic)[:20]))
+ audit=subprocess.run(['dpkg','--audit'],capture_output=True,text=True)
+ if audit.returncode or audit.stdout.strip():
+  raise RuntimeError('dpkg reports an incomplete package database: '+(audit.stdout.strip() or 'audit failed')[:1000])
+
 def validate_catalog(catalog,arch):
  if catalog.get('architecture')!=arch:raise ValueError('Repository architecture does not match this system')
  packages=catalog.get('packages')
@@ -38,6 +59,7 @@ def validate_catalog(catalog,arch):
  return packages
 def check():
  c=configured()
+ package_database_ready()
  from client import AetherUpdateClient
  arch=platform.machine()
  client=AetherUpdateClient(slots.origin()/'var/lib/aether-updates',c['root'].read_bytes(),c['url'])

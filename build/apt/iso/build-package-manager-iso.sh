@@ -20,7 +20,13 @@ OLD=$BASE/images/aether-0.3-x86_64-desktop.iso
 STAGE=$BASE/build/unified-iso
 OUT=$BASE/images/aether-0.3-x86_64.iso
 LOG=$BASE/logs/apt/120-unified-iso.log
+# The package-manager image also contains the updater. It must not bypass the
+# ownership gate just because the unified image runs the same check later.
+MIGRATION_CHECK=${AETHER_MIGRATION_CHECK:-$BASE/project/src/updates/package_migration.py}
+MIGRATION_MANIFEST=${AETHER_OWNERSHIP_MANIFEST:-}
+GENERATED_RULES=${AETHER_GENERATED_RULES:-$BASE/project/build/apt/package-rules.json}
 
+mkdir -p "$(dirname "$LOG")"
 exec >"$LOG" 2>&1
 echo "=== x86_64 ISO with the package manager ==="
 echo "START $(date -u +%FT%TZ)"
@@ -47,6 +53,20 @@ cat "$STAGE/live/aether-release"
 rm -f "$STAGE/live/rootfs.squashfs"
 echo "stage ready; free space:"
 df -h / | sed 's/^/  /'
+
+echo
+echo "--- package ownership migration gate ---"
+if [ -z "$MIGRATION_MANIFEST" ]; then
+  echo "  AETHER_OWNERSHIP_MANIFEST is required for an update-enabled image"; exit 1
+fi
+if [ ! -f "$MIGRATION_CHECK" ]; then
+  echo "  migration checker not found: $MIGRATION_CHECK"; exit 1
+fi
+GATE_ARGS=(check --root "$ROOT" --manifest "$MIGRATION_MANIFEST"
+  --output "$BASE/logs/apt/migration-check.json")
+if [ -f "$GENERATED_RULES" ]; then GATE_ARGS+=(--generated "$GENERATED_RULES"); fi
+python3 "$MIGRATION_CHECK" "${GATE_ARGS[@]}" \
+  || { echo "  package ownership/dependency migration is not ready"; exit 1; }
 
 echo
 echo "--- building rootfs.squashfs from apt-root ---"

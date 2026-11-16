@@ -13,7 +13,7 @@ published image contains them yet.
 
 **In the October 6 snapshot:** Aether Settings, a Flatpak app store, on-demand
 Nimbrel, privacy controls, phone connection and recovery. Public OS update trust
-remains unconfigured while release keys and the base package inventory are
+remains unconfigured while release keys and a complete base package manifest are
 prepared. Aether is still a work in progress.
 
 Aether is a from-scratch desktop Linux built by compiling every package in its
@@ -350,7 +350,9 @@ for the real-hardware procedure.
 Stated plainly, because a project that hides this is not worth trusting:
 
 - ❌ No **production update repository**. The TUF/signing tooling is built and
-  tested, and an automatic checker is installed. Public release trust remains unconfigured.
+  tested, and an automatic checker is installed. Public release trust remains
+  unconfigured, and the current image's synthetic package database still needs
+  the implemented offline ownership/dependency migration before updates are safe.
 - ❌ No **ARM64**, i686 or Raspberry Pi desktop image
 - ❌ No in-app Pilot confirmation pane; confirmed actions run through
   `aether-pilot` and Aether Settings, and Beam's only queue view is its receipt

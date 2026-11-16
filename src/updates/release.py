@@ -12,12 +12,10 @@ from __future__ import annotations
 import argparse
 import getpass
 import hashlib
-import io
 import json
 import os
 import re
 import stat
-import tarfile
 import tempfile
 from pathlib import Path
 
@@ -25,6 +23,7 @@ from cryptography.hazmat.primitives.serialization import load_pem_private_key
 from securesystemslib.signer import CryptoSigner
 from tuf.api.metadata import Metadata
 
+from package_migration import MigrationError, build_manifest, inspect_deb
 from package_signing import verify_package
 from repository import build_repository
 
@@ -75,28 +74,15 @@ def ar_members(data: bytes):
 
 
 def inspect_package(path: Path) -> dict:
-    """Read Package/Version/Architecture from a .deb's control member."""
-    control = None
-    for name, payload in ar_members(path.read_bytes()):
-        if name.startswith("control.tar"):
-            control = payload
-            break
-    if control is None:
-        raise ValueError("Package has no control member")
-    with tarfile.open(fileobj=io.BytesIO(control), mode="r:*") as archive:
-        item = next((m for m in archive.getmembers() if m.name.lstrip("./") == "control"), None)
-        if item is None or not item.isfile() or item.size > 65536:
-            raise ValueError("Invalid package metadata")
-        content = archive.extractfile(item).read().decode("utf-8")
-    result = {}
-    for line in content.splitlines():
-        if ":" in line and line[:1] not in (" ", "\t"):
-            key, value = line.split(":", 1)
-            if key in ("Package", "Version", "Architecture"):
-                if key in result:
-                    raise ValueError("Duplicate package identity field")
-                result[key] = value.strip()
-    return result
+    """Read a package identity using the same parser as the migration tool.
+
+    The shared parser handles modern zstd-compressed control and data archives;
+    a control-only reader would reject packages produced by `dpkg-deb --build`
+    on current Debian/Ubuntu hosts.
+    """
+    package = inspect_deb(Path(path))
+    control = package["control"]
+    return {key: control[key] for key in ("Package", "Version", "Architecture") if key in control}
 
 
 def prepare_files(plan: dict, temporary: Path, *, gpgv="gpgv") -> dict:
@@ -139,6 +125,18 @@ def prepare_files(plan: dict, temporary: Path, *, gpgv="gpgv") -> dict:
             "sha256": entry["sha256"], "architecture": identity["Architecture"]})
     if not packages:
         raise ValueError("No packages in release plan")
+    # Reject a release whose packages overwrite each other's files or whose
+    # dependencies are not represented. `base_packages` names packages that
+    # are already installed in the target base and are intentionally not part
+    # of this release closure.
+    base_packages = plan.get("base_packages", [])
+    if not isinstance(base_packages, list) or any(not isinstance(name, str) or not name for name in base_packages):
+        raise ValueError("base_packages must be a list of package names")
+    try:
+        build_manifest([Path(entry["archive"]) for entry in plan["packages"]],
+            plan["architecture"], external_packages=set(base_packages))
+    except MigrationError as error:
+        raise ValueError(f"Package set is not update-safe: {error}") from error
     catalog = temporary / "catalog.json"
     catalog.write_text(json.dumps({"schema": 1, "architecture": plan["architecture"],
         "channel": plan["channel"], "summary": str(plan.get("summary", ""))[:4000], "packages": packages}, indent=2) + "\n")

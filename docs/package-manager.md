@@ -125,11 +125,25 @@ install local `.deb` files it has verified.
 
 ## Reproducing
 
+The base six components are automated by
+[`build/apt/chain/build-chain.sh`](../build/apt/chain/build-chain.sh), driven by
+[`sources.lock`](../build/apt/chain/sources.lock). Run it as root inside the
+scratch chroot:
+
+```sh
+AETHER_CHAIN_ROOT=/build/chain AETHER_CHAIN_JOBS="$(nproc)" \
+  bash build/apt/chain/build-chain.sh
+```
+
+It verifies every pinned SHA-256, applies the BDB `-fpermissive` flag and the
+dpkg `<stdlib.h>` patch, and configures apt with
+`-DCMAKE_INSTALL_LIBDIR=lib`. `--fetch-only` stops after verification.
+
 The chain was built in a scratch copy of `apt-root`, then the resulting files
 were packaged and installed into the real root:
 
 1. copy `apt-root` to a scratch chroot and mount `/proc` and `/dev`;
-2. build xxHash, BDB, triehash, libmd, dpkg and apt in that order;
+2. run `build-chain.sh` to build xxHash, BDB, triehash, libmd, dpkg and apt;
 3. build libyaml, libxmlb, jansson, AppStream, PackageKit, PackageKit-Qt and
    Discover;
 4. package the new files per component and install them with

@@ -1,5 +1,7 @@
 # Pinned sources for the Aether package-manager chain.
 # Format: component version url sha256
+# Components 1-6 (xxhash through apt) are built by build-chain.sh.
+# Components 7-13 are the desktop/store chain documented in README.md.
 # Everything is upstream source. No binary distribution package is used.
 
 xxhash            0.8.2   https://github.com/Cyan4973/xxHash/archive/refs/tags/v0.8.2.tar.gz                          baee0c6afd4f03165de7a4e67988d16f0f2b257b51d0e3cb91909302a26a79c4

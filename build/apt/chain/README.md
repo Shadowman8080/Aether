@@ -25,27 +25,39 @@ The scratch tree used for this build was `/build/chain`:
 
 Download every entry in [`sources.lock`](sources.lock) and verify the SHA-256
 before extracting. The lock records the URL and digest that were actually used;
-do not substitute a newer release.
+do not substitute a newer release. Entries 1–6 (xxhash, bdb, triehash, libmd,
+dpkg and apt) are consumed by `build-chain.sh`; entries 7–13 belong to the
+store chain documented below.
 
 ## Order
 
 Build in this order; each step installs into `/usr` inside the chroot and runs
-`ldconfig`.
+`ldconfig`. The base six are automated by [`build-chain.sh`](build-chain.sh),
+which is the authoritative recipe:
 
 ```sh
-# 1. xxHash 0.8.2 (CMake)
-cmake -S xxHash-0.8.2 -B build-xxhash -DCMAKE_INSTALL_PREFIX=/usr \
-      -DBUILD_SHARED_LIBS=ON -DXXHASH_BUILD_XXHSUM=OFF
-cmake --build build-xxhash -j16 && cmake --install build-xxhash && ldconfig
+AETHER_CHAIN_ROOT=/build/chain AETHER_CHAIN_JOBS="$(nproc)" \
+  bash build/apt/chain/build-chain.sh
+```
+
+It verifies every archive against `sources.lock`, applies the BDB
+`-fpermissive` flag, patches dpkg's `lib/dpkg/log.c`, and configures apt with
+`-DCMAKE_INSTALL_LIBDIR=lib`. The equivalent commands, for review only, are:
+
+```sh
+# 1. xxHash 0.8.2 (its Makefile installs the header apt needs)
+cd xxHash-0.8.2
+make -j16 PREFIX=/usr && make install PREFIX=/usr && ldconfig
 
 # 2. Berkeley DB 5.3.28 (GCC 16 needs -fpermissive for its K&R probes)
 cd db-5.3.28/build_unix
 CC="gcc -fpermissive" ../dist/configure --prefix=/usr --enable-shared \
-    --disable-static --enable-cxx
+    --disable-static --disable-cxx --disable-tcl --disable-debug \
+    --disable-compat185
 make -j16 && make install && ldconfig
 
 # 3. triehash 0.3 (build-time only; install triehash.pl as /usr/bin/triehash)
-install -m 0755 triehash.pl /usr/bin/triehash
+install -Dm755 triehash.pl /usr/bin/triehash
 
 # 4. libmd 1.1.0
 ./configure --prefix=/usr --disable-static
@@ -54,14 +66,16 @@ make -j16 && make install && ldconfig
 # 5. dpkg 1.23.11
 #    Patch lib/dpkg/log.c to #include <stdlib.h> (GCC 16 rejects the implicit
 #    declaration of free()).
-./configure --prefix=/usr --disable-static --disable-dselect \
-    --disable-start-stop-daemon --disable-update-alternatives
+./configure --prefix=/usr --sysconfdir=/etc --localstatedir=/var \
+    --runstatedir=/run --with-libmd --disable-dselect \
+    --without-libselinux --disable-nls
 make -j16 && make install && ldconfig
 
-# 6. apt 3.3.3 (keep libdir=lib; lib64 breaks pkg-config and the image layout)
+# 6. apt 3.3.3 (force libdir=lib; lib64 breaks pkg-config and the image layout)
 cmake -S apt-3.3.3 -B build-apt -DCMAKE_INSTALL_PREFIX=/usr \
       -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_BUILD_TYPE=Release \
-      -DAPT_BUILD_DOCS=OFF -DAPT_BUILD_TESTS=OFF
+      -DUSE_NLS=OFF -DWITH_DOC=OFF -DWITH_TESTS=OFF \
+      -DWITH_HEGEL_TESTS=OFF -DREQUIRE_MERGED_USR=ON
 cmake --build build-apt -j16 && cmake --install build-apt && ldconfig
 ```
 

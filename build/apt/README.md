@@ -20,6 +20,13 @@ guest and not by attaching a binary distribution's repositories. No Arch or
 Ubuntu package source is used; every component is upstream source built for
 `-march=x86-64 -mtune=generic`, matching the rest of the image.
 
+The base chain — xxHash through apt — is scripted in
+[`chain/build-chain.sh`](chain/build-chain.sh), driven by
+[`chain/sources.lock`](chain/sources.lock). The script downloads each pinned
+archive, verifies its SHA-256, applies the two source fixes, and installs the
+six components in order. The store components after apt are documented in
+[`chain/README.md`](chain/README.md).
+
 Build order (each step depends on the previous):
 
 | # | Component | Version | Role |
@@ -36,10 +43,23 @@ Build order (each step depends on the previous):
 | 10 | **AppStream** | 1.0.5 | metadata; built with `-Dqt=true` for `AppStreamQt` (Qt 6) |
 | 11 | **PackageKit** | 1.4.0 | package abstraction daemon, apt backend |
 | 12 | **PackageKit-Qt** | 1.1.4 | Qt 6 bindings used by Plasma Discover |
-| 13 | **plasma-discover** | 6.3.6 | the software store itself |
+| 13 | **plasma-discover** | 6.7.4 | the software store itself |
 
 Notes that cost real time and should not be rediscovered:
 
+- **xxHash** is built with its own Makefile (`make PREFIX=/usr` and
+  `make install PREFIX=/usr`). That installs the header apt probes for, not
+  only the shared library.
+- **Berkeley DB needs `CC="gcc -fpermissive"`.** GCC 16 rejects the K&R probe
+  functions' implicit `int`; without the flag every POSIX mutex probe fails and
+  configure aborts with `Support for FCNTL mutexes was removed in BDB 4.8`.
+  The proven options are `--enable-shared --disable-static --disable-cxx
+  --disable-tcl --disable-debug --disable-compat185`.
+- **dpkg needs a one-line source fix.** `lib/dpkg/log.c` calls `free()` without
+  including `<stdlib.h>`; GCC 16 treats the implicit declaration as an error.
+  `build-chain.sh` inserts the include before `<dpkg/fdio.h>` and refuses to
+  continue if the patch did not apply. dpkg is configured with `--with-libmd`,
+  `--disable-dselect`, `--without-libselinux` and `--disable-nls`.
 - **libmd, not libbsd.** dpkg's `md5.h` lookup fails with the libbsd layout;
   libmd installs a top-level `include/md5.h`, which is what the build wants.
 - **The Berkeley DB command-line utilities were removed.** apt uses only
@@ -52,7 +72,11 @@ Notes that cost real time and should not be rediscovered:
   **dpkg → apt → PackageKit (apt backend) → plasma-discover**; there is no
   aptdaemon in it.
 - **apt CMake options:** `-DUSE_NLS=OFF -DWITH_DOC=OFF -DWITH_TESTS=OFF
-  -DBUILD_FOR_DEB=OFF`.
+  -DWITH_HEGEL_TESTS=OFF -DREQUIRE_MERGED_USR=ON -DCMAKE_BUILD_TYPE=Release`.
+  Always pass `-DCMAKE_INSTALL_LIBDIR=lib`: CMake otherwise chooses `lib64`
+  and puts `libapt-pkg` and `apt-pkg.pc` where this image's loader and
+  pkg-config do not look. `build-chain.sh` deletes its apt build directory
+  before configuring so a stale `lib64` cache cannot survive.
 - **PackageKit meson options:** apt backend only; systemd, elogind,
   offline_update, legacy_tools, introspection, bash_completion,
   gstreamer_plugin, gtk_module, cron, python_backend, man_pages and gtk_doc all
@@ -82,16 +106,19 @@ takes per-file ownership from the build metadata that survived:
   commands, symlink blocks and Boost.Build `common.copy`;
 - explicit pattern sets for the apt-chain packages this work added.
 
-Result on the 0.3 desktop rootfs: **422 packages**, **404,049 ownership
+Result on the legacy 0.3 desktop rootfs: **422 packages**, **404,049 ownership
 records**, **374,499 md5sum entries**, covering **158,025 of 177,515** real
 files. `dpkg -l`, `dpkg --audit` and `dpkg -V` are clean, `dpkg -S` resolves
 paths, and `apt-cache stats` reads all 422 as normal packages. The unowned
 remainder is man/doc/perl/python/grub files whose packages left no file list.
+That database is historical. The current 0.3.3 `apt-root` has **456 packages**
+installed from real per-component `.deb` payloads, not from this synthetic
+writer; see [the package-manager documentation](../../docs/package-manager.md).
 
-It is explicitly synthetic: `Section: aether-synthetic`, a generated
-`Maintainer`, and one package per built component. It exists so the tools can
-*reason about* the system, not so `apt upgrade` can replace source-built
-packages with unverified binaries.
+The legacy database is explicitly synthetic: `Section: aether-synthetic`, a
+generated `Maintainer`, and one package per built component. It exists so the
+tools can *reason about* the system, not so `apt upgrade` can replace
+source-built packages with unverified binaries.
 
 ## Shared ownership rules
 
@@ -118,13 +145,12 @@ supported.
 `.deb` payloads, creates a complete ownership and dependency manifest, audits
 an offline root, and applies a backed-up metadata migration only if every
 critical file is covered and every dependency resolves. `bootstrap_packages.py`
-now derives real payloads from the shipped root and the surviving install
-records; on the reconstructed 0.3 desktop root that set is 444 packages covering
-193,289 files, it was installed with dpkg (`dpkg --audit` clean), and
+derives real payloads from the shipped root and the surviving install records;
+the current 0.3.3 root has **456 packages**, `dpkg --audit` is clean, and
 `package_migration.py check` passes with manifest digest
-`89e447e9b888863d…`. The migrated root is `/opt/aether/build/apt-root`. The
-published 0.3 image has not been rebuilt from it, so it keeps the old synthetic
-database; do not use that database as an update source.
+`c41de58252476cca7e34bb32d88c66b1666548eab24cc84f6fd8f0686b17ace4`. The 0.3.3
+ISO was rebuilt from that root and boots it. The old synthetic database is
+historical; it is not an update source.
 
 Both image builders require `AETHER_OWNERSHIP_MANIFEST` and run
 `package_migration.py check` before repacking. This is a deliberate hard stop:
@@ -153,7 +179,7 @@ All checks pass. See `logs/apt/` on the build host for the captured transcripts.
 
 ## Running it: what is checked, and what is not
 
-The chain is **built and shipped in `aether-0.3-x86_64-unified.iso`**. That is a
+The chain is **built and shipped in `aether-0.3-x86_64.iso`**. That is a
 build-time claim. This section is the runtime one, and it is deliberately blunt
 about the difference.
 
@@ -191,9 +217,10 @@ a comment-only file correctly *not* counting as a repository.
 
 ### Honest gaps
 
-- **Nothing has been booted.** The chain was proven in a chroot
-  (`proof-chain.sh`) and by inspection of the ISO contents, but
-  `aether-apt-check` has never run inside a booted Aether. The ARM64 console
+- **The live ISO has been booted.** The 29 November 2026 build booted to the
+  live desktop under QEMU/KVM, and `apt-get`, `dpkg`, `apt-cache`,
+  `packagekitd` and `plasma-discover` were executed there. `aether-apt-check`
+  itself has not yet been run inside that booted session. The ARM64 console
   image has no package chain and will report SKIP, which is correct.
 - **No repository exists**, so `apt-get install` cannot fetch anything. The
   chain can install a local `.deb` and nothing more. Aether's own signed
@@ -206,11 +233,29 @@ a comment-only file correctly *not* counting as a repository.
 
 ## Reproducing
 
-The steps are incremental and were driven per stage against the chroot created
-from the extracted desktop ISO; `gen-dpkg-db.py` and `proof-chain.sh` here are
-the two artifacts that are worth re-running as-is. `docs/licensing.md`
-documents the GPL-2+ / GPL-2.0-only boundary that made dpkg and apt usable
-alongside Aether's `GPL-3.0-or-later` code.
+The base chain is reproducible with the committed script. Run it inside the
+extracted-root chroot, with this repository's `build/apt/chain/` directory
+available there:
+
+```sh
+# inside the target chroot, as root
+AETHER_CHAIN_ROOT=/build/chain \
+AETHER_CHAIN_JOBS="$(nproc)" \
+  bash build/apt/chain/build-chain.sh
+```
+
+The script downloads all six archives from
+[`chain/sources.lock`](chain/sources.lock), checks every SHA-256 before
+extracting, applies the BDB `-fpermissive` flag and the dpkg `<stdlib.h>`
+patch, configures apt with `-DCMAKE_INSTALL_LIBDIR=lib`, and logs each step to
+`$AETHER_CHAIN_ROOT/logs/`. `--fetch-only` performs just the download and
+digest check. The remaining store components are documented in
+[`chain/README.md`](chain/README.md).
+
+`gen-dpkg-db.py` and `proof-chain.sh` remain useful for the legacy synthetic
+database and the isolated dpkg/apt proof. `docs/licensing.md` documents the
+GPL-2+ / GPL-2.0-only boundary that made dpkg and apt usable alongside
+Aether's `GPL-3.0-or-later` code.
 
 ## Shipping it
 

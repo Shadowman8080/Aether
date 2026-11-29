@@ -28,6 +28,21 @@ menu are the ones shipped in the image.
 Vector, the file and application browser, showing the installed application
 grid.
 
+## Package manager
+
+![apt-get 3.3.3 in the live ISO](../media/screenshots/35-apt-get-version.png)
+
+The rebuilt 29 November ISO ships apt 3.3.3, dpkg 1.23.11, PackageKit 1.4.0 and
+Plasma Discover 6.7.4, all built from pinned upstream sources. The live session
+reports them itself; the screenshot is the actual Konsole window.
+
+![456 dpkg packages, packagekitd and Discover versions](../media/screenshots/36-package-manager-chain.png)
+
+`apt-cache stats` counts **456 package names**, `dpkg --audit` is silent, and the
+PackageKit daemon and Discover report their versions. No repository is attached:
+this is a local package database and toolchain, not an update service. See the
+[package-manager documentation](package-manager.md).
+
 ## Sign-in and session
 
 <table>

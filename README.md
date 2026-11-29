@@ -4,17 +4,17 @@
 
 [Website](https://shadowman8080.github.io/Aether/) · [Documentation](docs/README.md) · [Development downloads](https://github.com/Shadowman8080/Aether/releases) · [October 6 progress](docs/modern-desktop-20261006.md) · [Image verification](docs/modern-desktop-20261006.md#validation)
 
-**New in the November 4 snapshot:** **Aether Beam** installs several
-applications at once — preparation is threaded, package transactions stay
-serialized — and **Aether Pilot** is a Copilot-style assistant that may only
-propose an action from a fixed, reviewed catalog, which a person confirms and the
-machine records. Both are implemented in source and unit-tested offline; no
-published image contains them yet.
+**New in the November 29 package-manager snapshot:** Aether now has a real
+package manager. `dpkg` 1.23.11, `apt` 3.3.3, PackageKit 1.4.0 and Plasma
+Discover 6.7.4 are compiled from pinned upstream sources and installed into the
+image; dpkg itself owns the **456-package** database. `apt-get`, `dpkg`,
+`apt-cache`, `packagekitd` and `plasma-discover` all run in the live session.
+The rebuilt ISO is `aether-0.3-x86_64.iso`, SHA-256
+`52533f7f1016d45dc797e74a9a5d1c1b0dba160221b404c13f9c1b55aad5e70f`.
 
-**In the October 6 snapshot:** Aether Settings, a Flatpak app store, on-demand
-Nimbrel, privacy controls, phone connection and recovery. Public OS update trust
-remains unconfigured while release keys and a complete base package manifest are
-prepared. Aether is still a work in progress.
+**Still true from earlier snapshots:** Beam and Pilot are implemented and
+unit-tested in source, but no published image contains them; public OS update
+trust remains unconfigured, and Aether is a work in progress.
 
 Aether is a from-scratch desktop Linux built by compiling every package in its
 base system from pinned upstream sources. No binary distribution is downloaded
@@ -26,8 +26,60 @@ everything that is not finished yet — see [Status](#status) and
 [What is not done](#what-is-not-done).
 
 <p align="center">
-  <img src="media/screenshots/01-desktop.png" width="880" alt="Aether Linux 0.3 desktop running KDE Plasma with the Aether theme">
+  <img src="media/screenshots/34-live-desktop.png" width="880" alt="The Aether 0.3 live desktop booted from the new ISO">
+  <br><sub>The live desktop from the rebuilt ISO: no installer dialog, no mockup.</sub>
 </p>
+
+---
+
+## Package management, for real
+
+<p align="center">
+  <video src="media/videos/04-package-manager.mp4" width="880" controls muted loop playsinline></video>
+  <br><sub>04 — <code>apt-get --version</code>, <code>dpkg --audit</code>,
+  <code>apt-cache stats</code>, <code>packagekitd</code> and Discover in the live
+  ISO. 17 s.</sub>
+</p>
+
+`dpkg`, `apt`, PackageKit and Plasma Discover are built from pinned upstream
+sources — not unpacked from another distribution — and installed in the same
+root that becomes the live image. The package database is written by dpkg, so
+every file in the chain has an owner and the migration gate passes with
+`unowned_critical: []`.
+
+<p align="center">
+  <img src="media/screenshots/35-apt-get-version.png" width="880" alt="apt-get 3.3.3 and its supported modules in the live ISO">
+</p>
+<p align="center">
+  <img src="media/screenshots/36-package-manager-chain.png" width="880" alt="apt-cache stats showing 456 packages, packagekitd 1.4.0 and Discover 6.7.4">
+</p>
+
+What the live image actually reports:
+
+```text
+$ apt-get --version
+apt 3.3.3 (amd64)
+
+$ dpkg --audit
+(no output, exit 0)
+
+$ apt-cache stats
+Total package names: 456
+
+$ /usr/libexec/packagekitd --version
+Version 1.4.0
+
+$ /usr/bin/plasma-discover --version
+discover 6.7.4
+```
+
+This is **ownership and a working local toolchain**, not an update service.
+Aether still attaches no repository: `/etc/apt/sources.list` is comment-only, so
+`apt-get update` has nothing to fetch and the image cannot silently pull new
+packages. That policy is deliberate, and the [package-manager
+documentation](docs/package-manager.md) records the exact versions, patches,
+verification and remaining gaps (including the chain packages' missing
+`Depends` metadata).
 
 ---
 
@@ -134,6 +186,7 @@ are unit-tested, and nothing has been compiled or booted yet.
 | **Security** | nftables default-deny, AppArmor, `aether-security-status`, PAM lockout, cryptsetup/LUKS2 |
 | **Secure Boot** | UEFI signed shim → GRUB → UKI, Aether PK/KEK/db enrollment, signed live UEFI media |
 | **Backups** | restic 0.19.1, encrypted, user-driven setup, no backup until it succeeds |
+| **Package manager** | dpkg 1.23.11, apt 3.3.3, PackageKit 1.4.0, Plasma Discover 6.7.4 — source-built; 456 dpkg-owned packages, no repository |
 | **Updates** | GnuPG package signing + TUF repository tooling — built and tested, **not deployed** |
 | **Install** | Interactive x86_64 installer: whole-disk, optional LUKS2, mandatory first-boot password change |
 | **Installs** | Beam — concurrent download and verification, one package transaction at a time, resumable |
@@ -161,10 +214,29 @@ per-file notes are in [`media/README.md`](media/README.md).
   <br><sub>02 — AuraSearch and Vector. 26 s. Real synthetic X11 input.</sub>
 </p>
 
+<p align="center">
+  <video src="media/videos/03-boot-to-desktop.mp4" width="880" controls muted loop playsinline></video>
+  <br><sub>03 — The rebuilt ISO booting to the live desktop. 13 s.</sub>
+</p>
+
+<p align="center">
+  <video src="media/videos/04-package-manager.mp4" width="880" controls muted loop playsinline></video>
+  <br><sub>04 — The package-manager chain in the live ISO. 17 s.</sub>
+</p>
+
 ### Desktop sessions
 
 <p align="center">
-  <img src="media/screenshots/01-desktop.png" width="880" alt="Aether Plasma session, the hero image">
+  <img src="media/screenshots/34-live-desktop.png" width="880" alt="The Aether 0.3 live desktop from the rebuilt ISO">
+</p>
+
+### Package manager
+
+<p align="center">
+  <img src="media/screenshots/35-apt-get-version.png" width="880" alt="apt-get 3.3.3 in the live ISO">
+</p>
+<p align="center">
+  <img src="media/screenshots/36-package-manager-chain.png" width="880" alt="456 dpkg packages, packagekitd 1.4.0 and Discover 6.7.4">
 </p>
 
 <p align="center">
@@ -282,6 +354,9 @@ The full per-area breakdown lives in [`docs/verification.md`](docs/verification.
 
 - Native source build of Qt, KDE Frameworks, Plasma, desktop applications and
   the printing portal completes on 16 build CPUs
+- The package-manager chain (dpkg 1.23.11, apt 3.3.3, PackageKit 1.4.0,
+  Discover 6.7.4) is installed in the image; 456 packages are dpkg-owned, and
+  `dpkg --audit` / `apt-get check` exit clean in the live ISO
 - GMP / MPFR / MPC rebuilt for a baseline x86-64 CPU; upstream test suites pass
   (198 MPFR tests, 75 MPC tests)
 - UEFI disk boot: graphical login, wrong-password rejection, **mandatory
@@ -351,8 +426,9 @@ Stated plainly, because a project that hides this is not worth trusting:
 
 - ❌ No **production update repository**. The TUF/signing tooling is built and
   tested, and an automatic checker is installed. Public release trust remains
-  unconfigured, and the current image's synthetic package database still needs
-  the implemented offline ownership/dependency migration before updates are safe.
+  unconfigured. The image now has a real 456-package dpkg database, but the
+  chain packages carry no `Depends` metadata and there is no remote repository,
+  so package upgrades are not supported yet.
 - ❌ No **ARM64**, i686 or Raspberry Pi desktop image
 - ❌ No in-app Pilot confirmation pane; confirmed actions run through
   `aether-pilot` and Aether Settings, and Beam's only queue view is its receipt
@@ -377,6 +453,7 @@ Start at the **[Aether documentation hub](docs/README.md)** for setup, features,
 security, updates and developer guides.
 
 - [Getting started](docs/getting-started.md)
+- [Package manager: versions, patches and limits](docs/package-manager.md)
 - [Screenshot gallery](docs/screenshots.md)
 - [Current features and verification](docs/modern-desktop-20261006.md)
 - [VMware and VirtualBox](docs/guest-integration-status.md)

@@ -1,0 +1,17 @@
+# Pinned sources for the Aether package-manager chain.
+# Format: component version url sha256
+# Everything is upstream source. No binary distribution package is used.
+
+xxhash            0.8.2   https://github.com/Cyan4973/xxHash/archive/refs/tags/v0.8.2.tar.gz                          baee0c6afd4f03165de7a4e67988d16f0f2b257b51d0e3cb91909302a26a79c4
+bdb               5.3.28  https://download.oracle.com/berkeley-db/db-5.3.28.tar.gz                                   e0a992d740709892e81f9d93f06daf305cf73fb81b545afe72478043172c3628
+triehash          0.3     https://github.com/julian-klode/triehash/archive/refs/tags/v0.3.tar.gz                   289a0966c02c2008cd263d3913a8e3c84c97b8ded3e08373d63a382c71d2199c
+libmd             1.1.0   https://archive.hadrons.org/software/libmd/libmd-1.1.0.tar.xz                              1bd6aa42275313af3141c7cf2e5b964e8b1fd488025caf2f971f43b00776b332
+dpkg              1.23.11 https://deb.debian.org/debian/pool/main/d/dpkg/dpkg_1.23.11.tar.xz                          4baf0632157bfac430b7dc1fe8800ea0787dac91f8bb272404ae19d98e569dd3
+apt               3.3.3   https://salsa.debian.org/apt-team/apt/-/archive/3.3.3/apt-3.3.3.tar.gz                    41e5231990663700506d8d840a55d6f75135fc8150e1032fa35c20ff323de283
+libyaml           0.2.5   https://pyyaml.org/download/libyaml/yaml-0.2.5.tar.gz                                      c642ae9b75fee120b2d96c712538bd2cf283228d2337df2cf2988e3c02678ef4
+libxmlb           0.3.29  https://github.com/hughsie/libxmlb/archive/refs/tags/0.3.29.tar.gz                         448294be33bfae62f00fa66e506f1cae80237ce71b7ab6530aefa75005eeb08a
+jansson           2.15.1  https://github.com/akheron/jansson/releases/download/v2.15.1/jansson-2.15.1.tar.gz       0c7114dc0b2d22a670724a1f95922029d7077c19dbf79a584cb8084d2f267f2f
+appstream         1.0.5   https://www.freedesktop.org/software/appstream/releases/AppStream-1.0.5.tar.xz             ce0ed29e89abd5f0cf790ea87d792f1967c3413060beb30e63a979578d975121
+packagekit        1.4.0   https://www.freedesktop.org/software/PackageKit/releases/PackageKit-1.4.0.tar.xz          09164faec92ad38dcec248339f7fc83c7a74e484e0a4105ebce3a3a41b172364
+packagekit-qt     1.1.4   https://www.freedesktop.org/software/PackageKit/releases/PackageKit-Qt-1.1.4.tar.xz        5eae53721baec5ae2d52d97eee114d804cb769c922f9b5204d10ba70e82a17f3
+plasma-discover   6.7.4   https://invent.kde.org/plasma/discover/-/archive/v6.7.4/discover-6.7.4.tar.gz             f8b809c9aaa25c1d636b0bdf144d87a3ee659d5d80f26961d3116a627fef859d

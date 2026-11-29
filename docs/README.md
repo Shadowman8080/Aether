@@ -2,15 +2,18 @@
 
 Welcome to Aether's documentation. Start here to try the desktop, understand its
 features, or work on the source. **Aether is a work in progress.** The current
-desktop release is 0.3.2 development for x86_64 (also called x64).
+image is the **0.3 package-manager development snapshot** for x86_64 (also called
+x64), built 29 November 2026.
 
 [Website](https://shadowman8080.github.io/Aether/) · [Project home](../README.md) · [Development downloads](https://github.com/Shadowman8080/Aether/releases/tag/0.3.2-dev.20261116)
 
 ## Start using Aether
 
 - [Getting started](getting-started.md): downloads, VMware setup, login and first steps.
-- [Screenshot gallery](screenshots.md): desktop, installer, encryption and boot
-  captures from a running Aether VM.
+- [Package manager](package-manager.md): dpkg 1.23.11, apt 3.3.3, PackageKit,
+  Discover, the exact build patches and what is still missing.
+- [Screenshot gallery](screenshots.md): desktop, package manager, installer,
+  encryption and boot captures from a running Aether VM.
 - [Current features and verified results](modern-desktop-20261006.md): Settings,
   applications, local AI, recovery and the limits of current testing.
 - [VMware and VirtualBox integration](guest-integration-status.md): clipboard,

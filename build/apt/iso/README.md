@@ -15,7 +15,7 @@ Built on the 0.3 tree (`BASE=/opt/aether`):
 
 | ISO | Bytes | Notes |
 | --- | --- | --- |
-| `aether-0.3-x86_64.iso` | 1,358,888,960 | desktop + package manager, from `apt-root` |
+| `aether-0.3-x86_64.iso` | 1,642,727,424 | desktop + package manager, from `apt-root` |
 | `aether-0.3-x86_64-unified.iso` | 1,987,491,840 | desktop + Nimbrel AI + Vector + package manager |
 
 The unified image is deliberately under GitHub Releases' 2 GiB per-asset cap
@@ -24,7 +24,7 @@ The unified image is deliberately under GitHub Releases' 2 GiB per-asset cap
 `aether-0.3-x86_64.iso`:
 
 ```
-sha256 069263926051efc6fdaa3b584318798bc52b939dbe9073e52c3eb2dda3fac73d
+sha256 52533f7f1016d45dc797e74a9a5d1c1b0dba160221b404c13f9c1b55aad5e70f
 ```
 
 `aether-0.3-x86_64-unified.iso`:
@@ -52,8 +52,8 @@ selects the reviewed generated-file patterns (default:
 The manifest must describe the exact merged root, not a different base. This
 intentionally invalidates older synthetic-database build commands; a development
 image with an unmigrated database must not be presented as update-enabled. The
-current 0.3.2 snapshot predates the gate and remains labeled as requiring
-migration.
+released 0.3.3 ISO was packed through this gate; the older 0.3.2 snapshot
+predates it and remains labeled as requiring migration.
 
 Each script writes its transcript to `$BASE/logs/apt/NNN-*.log`.
 

@@ -2,33 +2,30 @@
 
 [Documentation home](README.md)
 
-Aether 0.3.2 is a development snapshot. Use a virtual machine for evaluation and
+Aether 0.3.3 is a development snapshot. Use a virtual machine for evaluation and
 keep backups of important files. The current desktop target is x86_64; x64 is
 another name for the same architecture.
 
 ## Choose a download
 
-Open the [0.3.2 development release](https://github.com/Shadowman8080/Aether/releases/tag/0.3.2-dev.20261116).
+Open the [0.3.3 development release](https://github.com/Shadowman8080/Aether/releases/tag/0.3.3-dev.20261129).
 
-- **ISO:** boot a live desktop or start the installer. Live-session changes are
-  lost on shutdown unless you install to a disk.
-- **VMware bundle (`-vm.tar.xz`):** a clean, persistent VMDK and matching VMX.
-  Extract the archive before opening it; keep both files in the same folder.
-- **Source archives:** application source, build recipes and upstream inputs for developers.
+- **ISO (1.53 GiB):** boot a live desktop or start the installer. Live-session
+  changes are lost on shutdown unless you install to a disk.
+- **Checksums:** compare the ISO with the release's `SHA256SUMS`. These hashes
+  detect corruption; they are not release signatures.
 
-Read the included `README-VM.txt` and `VERIFICATION.json`. Compare downloads with
-`SHA256SUMS`; these checksums detect corruption and are not release signatures.
+The 0.3.3 release contains the ISO only. The previous 0.3.2 release still has a
+VMware/VirtualBox disk bundle (`-vm.tar.xz`) for that older image, which predates
+the source-built package-manager chain.
 
-## Start the VMware desktop
+## Start the live ISO in a virtual machine
 
-1. Extract the VM bundle and open its `.vmx` in VMware. The supplied configuration
-   requires a VMware version supporting virtual hardware 22.
-2. The supplied VM uses four virtual CPUs, 6 GiB RAM, NAT, BIOS and a 20 GiB
-   virtual disk. UEFI signed assets are present on the installed disk, but this
-   snapshot's UEFI graphical output is **not confirmed** and the supplied VMX
-   therefore uses BIOS. Secure Boot is not enabled. The build host is not needed
-   to run Aether.
-3. Start the VM and sign in with the public development credentials below.
+1. Create a new x86_64 VM with a 20 GiB virtual disk and BIOS firmware. The
+   tested configuration used four virtual CPUs and 6 GiB RAM. Attach the ISO as
+   the optical drive.
+2. Start the VM. The live session loads the full Aether desktop from the ISO.
+3. Sign in with the public development credentials below.
 
 - Username: `aether`
 - Password: `aether2026`
@@ -37,15 +34,13 @@ These credentials apply to the clean downloadable image. An existing personal
 installation keeps its own account settings. Choose your own password when installing.
 
 For automatic mouse release, set VMware's input preferences to automatically
-grab/ungrab the mouse and set mouse optimization for games to **Never**. The
-supplied VMX enables clipboard and drag/drop; shared host folders are disabled.
-See [guest integration](guest-integration-status.md) for helper checks and limits.
+grab/ungrab the mouse and set mouse optimization for games to **Never**. See
+[guest integration](guest-integration-status.md) for helper checks and limits.
 
-For VirtualBox, create a 64-bit Linux VM, attach the VMDK using SATA, leave the
-firmware on BIOS, select VMSVGA and a USB Tablet, and enable Mouse Integration.
-UEFI/OVMF graphical output is unconfirmed for this snapshot. Enable bidirectional
-clipboard/drag-and-drop explicitly if wanted. Native VirtualBox interactions
-have not been certified for this snapshot.
+For VirtualBox, create a 64-bit Linux VM, attach the ISO, leave the firmware on
+BIOS, select VMSVGA and a USB Tablet, and enable Mouse Integration. UEFI/OVMF
+graphical output is unconfirmed for this snapshot. Native VirtualBox
+interactions have not been certified for this snapshot.
 
 ## Explore the desktop
 
@@ -55,7 +50,9 @@ have not been certified for this snapshot.
 - Open **Nimbrel** for on-device AI. Its small model can make mistakes; check
   important answers. Folder indexing is opt-in and does not automatically send
   documents to the model.
-- Use **Discover** for Flatpak applications after choosing whether to enable Flathub.
+- Discover 6.7.4 and PackageKit are installed. The store was not exercised
+  against a remote catalog, and no package repository is attached, so the image
+  cannot fetch new software. Flatpak remains a separate, explicit opt-in.
 
 ## Installation and updates
 
@@ -67,12 +64,11 @@ not use Secure Boot. `/boot` is not encrypted. See
 [Secure Boot](secure-boot.md) for the enrollment steps and limits.
 
 Aether checks for OS updates automatically and asks before installation, but the
-public OS update feed remains unconfigured pending release trust. A complete real
-package set now exists for the x86_64 desktop root: 444 repackaged components
-installed with dpkg, with `package_migration.py check` passing against manifest
-`89e447e9b888863d…`. The published 0.3 image still contains the older synthetic
-database and has not been rebuilt from that root, so do not update it in place.
-Do not install publisher credentials or private signing keys on client machines.
+public OS update feed remains unconfigured pending release trust. The published
+0.3.3 image carries a real dpkg database of **456 packages**, written by dpkg
+1.23.11, with `dpkg --audit` and `apt-get check` clean. The chain packages carry
+no `Depends` metadata and no repository is attached, so package upgrades are not
+supported yet. Do not add a distribution repository or update the image in place.
 
-[2026-11-16 release notes and known limitations](release-20261116.md) explain what
+[2026-11-29 release notes and known limitations](release-20261129.md) explain what
 has been verified. Keep your previous image and backups when evaluating a new build.

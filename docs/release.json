@@ -1,27 +1,21 @@
 {
   "assets": {
     "checksums": {
-      "download_url": "https://github.com/Shadowman8080/Aether/releases/download/0.3.2-dev.20261116/SHA256SUMS",
+      "download_url": "https://github.com/Shadowman8080/Aether/releases/download/0.3.3-dev.20261129/SHA256SUMS",
       "name": "SHA256SUMS",
-      "size": 562
+      "size": 88
     },
     "iso": {
-      "download_url": "https://github.com/Shadowman8080/Aether/releases/download/0.3.2-dev.20261116/aether-0.3.2-dev-20261116-x86_64.iso",
-      "name": "aether-0.3.2-dev-20261116-x86_64.iso",
-      "sha256": "f8eabb694fe5089c7863d70ebb0c1d8502e8e495c38804c37e0a76ff8cbd5805",
-      "size": 1595990016
-    },
-    "vm": {
-      "download_url": "https://github.com/Shadowman8080/Aether/releases/download/0.3.2-dev.20261116/aether-0.3.2-dev-20261116-x86_64-vm.tar.xz",
-      "name": "aether-0.3.2-dev-20261116-x86_64-vm.tar.xz",
-      "sha256": "32d71f7385bdf971315114c099e770b8bd749e1c738668f79e2e6821aa060ef6",
-      "size": 1367487620
+      "download_url": "https://github.com/Shadowman8080/Aether/releases/download/0.3.3-dev.20261129/aether-0.3-x86_64.iso",
+      "name": "aether-0.3-x86_64.iso",
+      "sha256": "52533f7f1016d45dc797e74a9a5d1c1b0dba160221b404c13f9c1b55aad5e70f",
+      "size": 1642727424
     }
   },
-  "display_version": "0.3.2",
-  "html_url": "https://github.com/Shadowman8080/Aether/releases/tag/0.3.2-dev.20261116",
-  "name": "Aether 0.3.2 development \u2014 refreshed desktop image",
+  "display_version": "0.3.3",
+  "html_url": "https://github.com/Shadowman8080/Aether/releases/tag/0.3.3-dev.20261129",
+  "name": "Aether 0.3.3 development \u2014 source-built package manager",
   "prerelease": true,
-  "published_at": "2026-11-16T02:09:06Z",
-  "tag": "0.3.2-dev.20261116"
+  "published_at": "2026-11-29T21:20:23Z",
+  "tag": "0.3.3-dev.20261129"
 }

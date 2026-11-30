@@ -88,7 +88,8 @@ raw image.
 
 The 0.3.2 release distributes its VMDK and VMX in a compressed `-vm.tar.xz`
 bundle on GitHub Releases. Extract it before opening the VMX. The uncompressed
-disk is much larger than the download. See the [current build recipes](../build/modern-20261006/README.md)
+disk is much larger than the download. The 0.3.3 package-manager snapshot is
+distributed as an ISO only. See the [current build recipes](../build/modern-20261006/README.md)
 for native package creation, image production and recovery tests.
 
 ## Build verification

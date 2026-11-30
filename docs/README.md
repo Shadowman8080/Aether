@@ -5,7 +5,7 @@ features, or work on the source. **Aether is a work in progress.** The current
 image is the **0.3 package-manager development snapshot** for x86_64 (also called
 x64), built 29 November 2026.
 
-[Website](https://shadowman8080.github.io/Aether/) · [Project home](../README.md) · [Development downloads](https://github.com/Shadowman8080/Aether/releases/tag/0.3.2-dev.20261116)
+[Website](https://shadowman8080.github.io/Aether/) · [Project home](../README.md) · [Development downloads](https://github.com/Shadowman8080/Aether/releases/tag/0.3.3-dev.20261129)
 
 ## Start using Aether
 
@@ -55,9 +55,11 @@ production update feed is available. Flatpak sources are a separate, explicit op
 
 ## Release records and future work
 
+- [0.3.3 package-manager release record](release-20261129.md) is the current
+  validation summary: exact versions, the live-image checks and the limits.
 - [Next-release work log](next-release-20261007.md): accepted scope, candidate results and outstanding work.
-- [0.3.2 development record](modern-desktop-20261006.md) is the current validation summary.
-  Its release includes `VERIFICATION.json` and `SHA256SUMS` for the exact images.
+- [0.3.2 development record](release-20261116.md) covers the previous refreshed
+  image; its release includes `VERIFICATION.json` and `SHA256SUMS`.
 - [0.3.1 build record](release-20261006.md) describes an unpublished, superseded draft.
 - [Earlier 0.3 verification](verification.md) and [original roadmap](roadmap.md)
   provide historical context; consult the current record for completed work.

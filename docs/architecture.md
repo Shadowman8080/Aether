@@ -146,7 +146,7 @@ only when `adcli` is present. It is not, so joins happen after boot through
 
 ## Update path
 
-The 0.3.2 build installs an automatic check timer and an updater that verifies
+The 0.3 build installs an automatic check timer and an updater that verifies
 TUF metadata and package signatures. Installation requires approval, prepares a
 separate ext4 system copy with shared home directories, and uses a trial boot
 with fallback and health confirmation. It never restarts automatically.
@@ -155,9 +155,10 @@ with fallback and health confirmation. It never restarts automatically.
 shipped. The package-migration tooling now builds an authoritative ownership
 and dependency manifest from real `.deb` payloads and can audit/migrate an
 offline root. Both image builders require a reviewed `AETHER_OWNERSHIP_MANIFEST` and run the
-fail-closed migration check before packing, but no image build has yet passed
-that gate. Core OS updates remain
-disabled until it does. Flatpak application sources are configured separately.
+fail-closed migration check before packing. The released 0.3.3 image passes
+that gate with manifest digest `c41de582…`. Core OS updates remain disabled
+because no repository or production trust is attached. Flatpak application
+sources are configured separately.
 
 See [update implementation](../src/updates/README.md),
 [operator key setup](../src/updates/LOCAL-KEY-SETUP.md) and the

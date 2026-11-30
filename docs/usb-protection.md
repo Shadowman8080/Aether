@@ -1,7 +1,7 @@
 # Optional USB protection
 
 This feature is under development for the next Aether image. It is not included
-in the published 0.3.2 image. It stays disabled until an administrator chooses
+in the published 0.3.3 image. It stays disabled until an administrator chooses
 to enable it.
 
 USBGuard can block newly connected USB devices. It does not establish whether

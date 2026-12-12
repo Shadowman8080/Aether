@@ -66,9 +66,9 @@ from desktop → search → AI → installer → boot → lock. There are no gap
 
 ### The 29 November live-ISO captures
 
-`34`–`36` come from `aether-0.3-x86_64.iso` (SHA-256
+`34`–`36` come from an earlier build of `aether-0.3-x86_64.iso` (SHA-256
 `52533f7f1016d45dc797e74a9a5d1c1b0dba160221b404c13f9c1b55aad5e70f`), booted
-under QEMU/KVM. The desktop image is the actual booted session. `35` and `36`
+under QEMU/KVM. That asset was rebuilt on 11 December 2026. The desktop image is the actual booted session. `35` and `36`
 are Konsole windows opened from the live desktop; the commands were typed with
 QEMU's monitor `sendkey` and captured with `screendump`, so no script or staged
 window is involved. The only edit is conversion from QEMU's PPM framebuffer to

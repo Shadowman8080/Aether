@@ -10,7 +10,7 @@ another name for the same architecture.
 
 Open the [0.3.3 development release](https://github.com/Shadowman8080/Aether/releases/tag/0.3.3-dev.20261129).
 
-- **ISO (1.53 GiB):** boot a live desktop or start the installer. Live-session
+- **ISO (1.49 GiB):** boot a live desktop or start the installer. Live-session
   changes are lost on shutdown unless you install to a disk.
 - **Checksums:** compare the ISO with the release's `SHA256SUMS`. These hashes
   detect corruption; they are not release signatures.

@@ -10,8 +10,10 @@ Discover 6.7.4 are compiled from pinned upstream sources and installed into the
 image; dpkg itself owns the **456-package** database. `apt-get`, `dpkg`,
 `apt-cache`, `packagekitd` and `plasma-discover` all run in the live session.
 The rebuilt ISO is `aether-0.3-x86_64.iso`, SHA-256
-`52533f7f1016d45dc797e74a9a5d1c1b0dba160221b404c13f9c1b55aad5e70f`
-([release notes](docs/release-20261129.md)).
+`0702f8504478b4da3c2f123ee6142b9097e6a2eef203dc75f40cb729bd95941c`
+([release notes](docs/release-20261129.md)). The 11 December 2026 rebuild sizes
+the installer to the screen and adds a **Try or Install Aether** icon to the
+live desktop.
 
 **Still true from earlier snapshots:** Beam and Pilot are implemented and
 unit-tested in source, but no published image contains them; public OS update

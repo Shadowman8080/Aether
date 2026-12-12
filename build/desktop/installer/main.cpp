@@ -33,6 +33,7 @@
 #include <QSslCertificate>
 #include <QSvgRenderer>
 #include <QTextEdit>
+#include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <QWindow>
@@ -421,7 +422,7 @@ public:
         setWindowTitle(tr("Install Aether Linux"));
         // 1080x700 is the design size. fitToScreen() shrinks it to fit small screens.
         resize(1080, 700);
-        setMinimumSize(640, 460);
+        setMinimumSize(480, 360);
         setWizardStyle(QWizard::ModernStyle);
         setOption(QWizard::NoBackButtonOnStartPage);
         setOption(QWizard::NoBackButtonOnLastPage);
@@ -854,6 +855,9 @@ protected:
             }
         }
         fitToScreen();
+        // The window frame and the dock area can settle after the first show.
+        QTimer::singleShot(0, this, [this] { fitToScreen(); });
+        QTimer::singleShot(200, this, [this] { fitToScreen(); });
     }
 
     void resizeEvent(QResizeEvent *event) override {
@@ -895,10 +899,20 @@ protected:
 
 private:
     // Use the design size when the screen is large enough, and shrink to fit it otherwise.
-    static QSize displaySize(const QSize &screen) {
-        const QSize design(1080, 700);
-        return QSize(qBound(640, qMin(design.width(), screen.width() - 24), design.width()),
-                     qBound(460, qMin(design.height(), screen.height() - 48), design.height()));
+    // A floating dock is not always part of the work area, so keep a bottom margin
+    // when the work area ends at the screen edge. The buttons then stay visible.
+    static QRect safeArea(const QRect &available, const QRect &screen) {
+        QRect area = available;
+        if (screen.bottom() - available.bottom() < 24) {
+            area.setBottom(area.bottom() - qMin(80, screen.height() / 6));
+        }
+        return area.adjusted(6, 6, -6, -6);
+    }
+
+    QSize frameExtra() const {
+        if (!windowHandle()) return QSize();
+        const QMargins margins = windowHandle()->frameMargins();
+        return QSize(margins.left() + margins.right(), margins.top() + margins.bottom());
     }
 
     void watchScreen(QScreen *target) {
@@ -907,6 +921,7 @@ private:
         m_screen = target;
         if (m_screen) {
             connect(m_screen, &QScreen::availableGeometryChanged, this, [this] { fitToScreen(); });
+            connect(m_screen, &QScreen::geometryChanged, this, [this] { fitToScreen(); });
         }
     }
 
@@ -915,12 +930,27 @@ private:
         if (!target) target = QGuiApplication::primaryScreen();
         if (!target) return;
         watchScreen(target);
-        const QRect available = target->availableGeometry();
-        const QSize wanted = displaySize(available.size());
-        if (wanted == m_windowTarget) return;
-        m_windowTarget = wanted;
-        resize(wanted);
-        move(available.center() - QPoint(width() / 2, height() / 2));
+        const QRect area = safeArea(target->availableGeometry(), target->geometry());
+        if (area.width() < 320 || area.height() < 240) return;
+        // Leave room for the title bar and the border that the desktop adds.
+        const QSize frame = frameExtra();
+        const int roomWidth = area.width() - frame.width();
+        const int roomHeight = area.height() - frame.height();
+        if (roomWidth < 320 || roomHeight < 240) return;
+        const QSize wanted(qMin(1080, roomWidth), qMin(700, roomHeight));
+        if (size() != wanted) resize(wanted);
+        // Center the whole window frame inside the safe area.
+        const QSize outer(width() + frame.width(), height() + frame.height());
+        move(area.x() + (area.width() - outer.width()) / 2,
+             area.y() + (area.height() - outer.height()) / 2);
+        // Some window managers ignore the request. Move the frame back inside.
+        const QRect frameRect = frameGeometry();
+        QPoint shift;
+        if (frameRect.right() > area.right()) shift.setX(area.right() - frameRect.right());
+        if (frameRect.bottom() > area.bottom()) shift.setY(area.bottom() - frameRect.bottom());
+        if (frameRect.left() < area.left()) shift.setX(area.left() - frameRect.left());
+        if (frameRect.top() < area.top()) shift.setY(area.top() - frameRect.top());
+        if (!shift.isNull()) move(pos() + shift);
     }
 
     QWidget *makePage(int &id, const QString &title, const QString &subtitle) {
@@ -1159,7 +1189,7 @@ private:
 
     void paintSidebar(int current) {
         // Small screens give the page the full width instead of a cramped sidebar.
-        const bool compact = width() < 960 || height() < 620;
+        const bool compact = width() < 900 || height() < 480;
         const int side = 214;
         const int tall = qMax(560, height());
         if (compact) {
@@ -1261,7 +1291,6 @@ private:
     QByteArray pending;
     bool running = false, started = false;
     QScreen *m_screen = nullptr;
-    QSize m_windowTarget;
     int m_sideHeight = -1, m_sideStep = -2;
     bool m_sideVisible = false, m_screenHooked = false;
 };

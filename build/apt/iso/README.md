@@ -15,7 +15,7 @@ Built on the 0.3 tree (`BASE=/opt/aether`):
 
 | ISO | Bytes | Notes |
 | --- | --- | --- |
-| `aether-0.3-x86_64.iso` | 1,604,067,328 | published asset: desktop + package manager, rebuilt 2026-12-11 by `../../desktop/scripts/build-desktop-iso.sh` |
+| `aether-0.3-x86_64.iso` | 1,604,071,424 | published asset: desktop + package manager, rebuilt 2026-12-12 by `../../desktop/scripts/build-desktop-iso.sh` |
 | `aether-0.3-x86_64-unified.iso` | 1,987,491,840 | desktop + Nimbrel AI + Vector + package manager |
 
 The unified image is deliberately under GitHub Releases' 2 GiB per-asset cap
@@ -24,7 +24,7 @@ The unified image is deliberately under GitHub Releases' 2 GiB per-asset cap
 `aether-0.3-x86_64.iso`:
 
 ```
-sha256 0702f8504478b4da3c2f123ee6142b9097e6a2eef203dc75f40cb729bd95941c
+sha256 910b0fec188a1ded2893a4cc1415da7237c4ede9a5128d27549f4113307dadcb
 ```
 
 `aether-0.3-x86_64-unified.iso`:

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Try or Install Aether
+Comment=Try Aether without changing this computer, or install it now
+Exec=/usr/bin/aether-live-welcome
+Icon=aether-logo
+Terminal=false
+Categories=System;
+StartupNotify=true

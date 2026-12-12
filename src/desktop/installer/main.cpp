@@ -26,12 +26,16 @@
 #include <QProgressBar>
 #include <QPushButton>
 #include <QRegularExpression>
+#include <QScreen>
+#include <QScrollArea>
 #include <QSet>
+#include <QShowEvent>
 #include <QSslCertificate>
 #include <QSvgRenderer>
 #include <QTextEdit>
 #include <QToolButton>
 #include <QVBoxLayout>
+#include <QWindow>
 #include <QWizard>
 #include <algorithm>
 #include <cmath>
@@ -263,8 +267,8 @@ class TimezoneMap final : public QWidget {
 public:
     explicit TimezoneMap(const QVector<ZoneInfo> &zones, QWidget *parent = nullptr)
         : QWidget(parent), m_zones(zones) {
-        setMinimumWidth(420);
-        setFixedHeight(280);
+        setMinimumSize(240, 140);
+        setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
         setMouseTracking(true);
         setCursor(Qt::PointingHandCursor);
         m_renderer.load(QStringLiteral(":/aether/world.svg"));
@@ -277,6 +281,8 @@ public:
     }
 
     QString zone() const { return m_zone; }
+
+    QSize sizeHint() const override { return QSize(520, 280); }
 
 signals:
     void zonePicked(const QString &zone);
@@ -413,7 +419,9 @@ class Installer final : public QWizard {
 public:
     Installer() {
         setWindowTitle(tr("Install Aether Linux"));
+        // 1080x700 is the design size. fitToScreen() shrinks it to fit small screens.
         resize(1080, 700);
+        setMinimumSize(640, 460);
         setWizardStyle(QWizard::ModernStyle);
         setOption(QWizard::NoBackButtonOnStartPage);
         setOption(QWizard::NoBackButtonOnLastPage);
@@ -787,7 +795,7 @@ public:
         progress->setTextVisible(false);
         details = new QTextEdit;
         details->setReadOnly(true);
-        details->setMinimumHeight(170);
+        details->setMinimumHeight(90);
         progressLayout->addWidget(status);
         progressLayout->addWidget(progress);
         progressLayout->addWidget(details, 1);
@@ -837,6 +845,22 @@ public:
     }
 
 protected:
+    void showEvent(QShowEvent *event) override {
+        QWizard::showEvent(event);
+        if (!m_screenHooked) {
+            m_screenHooked = true;
+            if (QWindow *handle = windowHandle()) {
+                connect(handle, &QWindow::screenChanged, this, [this] { fitToScreen(); });
+            }
+        }
+        fitToScreen();
+    }
+
+    void resizeEvent(QResizeEvent *event) override {
+        QWizard::resizeEvent(event);
+        paintSidebar(currentId() >= 0 ? currentId() : welcomeId);
+    }
+
     bool validateCurrentPage() override {
         const QString error = problem();
         if (!error.isEmpty()) {
@@ -870,12 +894,51 @@ protected:
     }
 
 private:
-    QWizardPage *makePage(int &id, const QString &title, const QString &subtitle) {
+    // Use the design size when the screen is large enough, and shrink to fit it otherwise.
+    static QSize displaySize(const QSize &screen) {
+        const QSize design(1080, 700);
+        return QSize(qBound(640, qMin(design.width(), screen.width() - 24), design.width()),
+                     qBound(460, qMin(design.height(), screen.height() - 48), design.height()));
+    }
+
+    void watchScreen(QScreen *target) {
+        if (target == m_screen) return;
+        if (m_screen) disconnect(m_screen, nullptr, this, nullptr);
+        m_screen = target;
+        if (m_screen) {
+            connect(m_screen, &QScreen::availableGeometryChanged, this, [this] { fitToScreen(); });
+        }
+    }
+
+    void fitToScreen() {
+        QScreen *target = screen();
+        if (!target) target = QGuiApplication::primaryScreen();
+        if (!target) return;
+        watchScreen(target);
+        const QRect available = target->availableGeometry();
+        const QSize wanted = displaySize(available.size());
+        if (wanted == m_windowTarget) return;
+        m_windowTarget = wanted;
+        resize(wanted);
+        move(available.center() - QPoint(width() / 2, height() / 2));
+    }
+
+    QWidget *makePage(int &id, const QString &title, const QString &subtitle) {
         auto *page = new QWizardPage;
         page->setTitle(heading(title));
         page->setSubTitle(muted(subtitle));
         id = addPage(page);
-        return page;
+        // Pages scroll instead of forcing the window past a small screen.
+        auto *scroll = new QScrollArea(page);
+        scroll->setFrameShape(QFrame::NoFrame);
+        scroll->setWidgetResizable(true);
+        scroll->setBackgroundRole(QPalette::NoRole);
+        auto *pageLayout = new QVBoxLayout(page);
+        pageLayout->setContentsMargins(0, 0, 0, 0);
+        pageLayout->addWidget(scroll);
+        auto *content = new QWidget;
+        scroll->setWidget(content);
+        return content;
     }
 
     QWidget *secretPair(QLineEdit *&first, QLineEdit *&second, const QString &firstHint,
@@ -1095,11 +1158,28 @@ private:
     }
 
     void paintSidebar(int current) {
-        QPixmap pixmap(214, 700);
+        // Small screens give the page the full width instead of a cramped sidebar.
+        const bool compact = width() < 960 || height() < 620;
+        const int side = 214;
+        const int tall = qMax(560, height());
+        if (compact) {
+            if (m_sideVisible) {
+                m_sideVisible = false;
+                m_sideHeight = -1;
+                m_sideStep = -2;
+                setPixmap(QWizard::WatermarkPixmap, QPixmap());
+            }
+            return;
+        }
+        if (m_sideVisible && tall == m_sideHeight && current == m_sideStep) return;
+        m_sideVisible = true;
+        m_sideHeight = tall;
+        m_sideStep = current;
+        QPixmap pixmap(side, tall);
         pixmap.fill(QColor(QStringLiteral("#111a2e")));
         QPainter painter(&pixmap);
         painter.setRenderHint(QPainter::Antialiasing);
-        QLinearGradient gradient(0, 0, 214, 700);
+        QLinearGradient gradient(0, 0, side, tall);
         gradient.setColorAt(0.0, QColor(QStringLiteral("#16223c")));
         gradient.setColorAt(1.0, QColor(QStringLiteral("#0c1425")));
         painter.fillRect(pixmap.rect(), gradient);
@@ -1120,7 +1200,10 @@ private:
         struct Step { int id; const char *label; };
         const Step steps[] = {{regionId, "Region"}, {diskId, "Disk"},
                               {accountId, "Account"}, {reviewId, "Review"}};
-        int y = 224;
+        const int top = tall >= 640 ? 224 : 168;
+        const int footer = tall - 44;
+        const int stepGap = qBound(34, (footer - top - 40) / 4, 58);
+        int y = top;
         for (int index = 0; index < 4; ++index) {
             const bool active = current == steps[index].id;
             const bool done = current > steps[index].id;
@@ -1140,15 +1223,15 @@ private:
             painter.setFont(font);
             painter.setPen(active ? Qt::white : QColor(QStringLiteral("#98a7c8")));
             painter.drawText(QRect(70, y + 3, 130, 26), Qt::AlignVCenter, steps[index].label);
-            y += 58;
+            y += stepGap;
         }
         painter.setPen(QColor(QStringLiteral("#223052")));
-        painter.drawLine(28, 656, 186, 656);
+        painter.drawLine(28, footer, 186, footer);
         font.setPointSize(8);
         font.setBold(false);
         painter.setFont(font);
         painter.setPen(QColor(QStringLiteral("#7787a8")));
-        painter.drawText(QRect(28, 668, 170, 20), QStringLiteral("aetherlinux.org"));
+        painter.drawText(QRect(28, footer + 12, 170, 20), QStringLiteral("aetherlinux.org"));
         setPixmap(QWizard::WatermarkPixmap, pixmap);
     }
 
@@ -1177,6 +1260,10 @@ private:
     QProcess process;
     QByteArray pending;
     bool running = false, started = false;
+    QScreen *m_screen = nullptr;
+    QSize m_windowTarget;
+    int m_sideHeight = -1, m_sideStep = -2;
+    bool m_sideVisible = false, m_screenHooked = false;
 };
 
 #include "main.moc"

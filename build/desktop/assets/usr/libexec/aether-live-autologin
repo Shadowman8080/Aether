@@ -30,6 +30,13 @@ passwd -d live >/dev/null 2>&1 || say "warning: could not clear live password"
 for group in wheel video input audio render; do
     getent group "$group" >/dev/null 2>&1 && usermod -aG "$group" live || true
 done
+# Ubuntu-style shortcut: the first desktop keeps a Try or Install icon.
+if [ -f /usr/share/aether/live/try-or-install-aether.desktop ]; then
+    install -d -o live -g live -m 755 /home/live/Desktop
+    install -o live -g live -m 755 /usr/share/aether/live/try-or-install-aether.desktop \
+        /home/live/Desktop/try-or-install-aether.desktop
+    say "installed the Try or Install desktop icon"
+fi
 install -d -m 755 /etc/lightdm/lightdm.conf.d
 # Plasma's Wayland compositor segfaults on this build, so the live session uses
 # the X11 entry, which is the one the greeter already runs successfully.

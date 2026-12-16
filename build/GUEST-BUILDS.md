@@ -6,14 +6,14 @@ The existing Ubuntu build VM provides build tools only. Target executables are b
 
 ## Components
 
-- open-vm-tools 13.1.0-25218885: hardware-detected daemon startup and the `vmhgfs-fuse` shared-folder helper. The console profile excludes X11, VGAuth/PAM, deployment plugins, and TLS components. The graphical x86/x86_64 profile adds the GTK3 desktop plugins (`libdndcp.so`, `libresolutionSet.so`) for host copy/paste and drag-and-drop, which open-vm-tools supports only in an X11 session.
+- open-vm-tools 13.1.0-25218885: hardware-detected daemon startup and the `vmhgfs-fuse` shared-folder helper. The console profile excludes X11, VGAuth/PAM, deployment plugins, and TLS components. The x86_64 graphical desktop image includes the GTK3 desktop plugins (`libdndcp.so`, `libresolutionSet.so`) for host copy/paste, drag-and-drop and display resolution in an X11 session.
 - Seamless pointer: the in-kernel `CONFIG_MOUSE_PS2_VMMOUSE` driver is enabled for x86/x86_64 guest kernels. The userspace `xf86-input-vmmouse` driver is deliberately not built, because the kernel driver and that driver must not be mixed. The option is x86-only, so ARM64 guests have no seamless pointer.
 - `aether-vmware-tools` reports the integration state and, with `enable`, starts the guest services and selects the X11 session. See `VMWARE-GUEST-INTEGRATION.md`.
 - VirtualBox 7.2.20 source: VBoxService, VBoxControl, mount.vboxsf. The kernel supplies vboxguest and vboxsf. The proprietary Extension Pack is not used.
 - The x86 VirtualBox build defines `RT_WITH_OLD_CPU_SUPPORT` to avoid an unconditional SSE2 memory fence on Pentium III-class CPUs.
 - VMware and VirtualBox daemons start only when their respective guest hardware is detected. The first Ethernet interface uses DHCP.
 
-Source URLs and verified SHA-256 values are in `configs/guest-sources.json`. The open-vm-tools compatibility patches are in `aether-external/package/aether-vmtools/`. The VirtualBox build uses a separate native compiler definition for build-time generators when cross-compiling.
+Source URLs and verified SHA-256 values are in `configs/guest-sources.json`. The open-vm-tools compatibility patches are in `aether-external/package/aether-vmtools/` and `desktop/patches/vmtools/`. The VirtualBox build uses a separate native compiler definition for build-time generators when cross-compiling.
 
 ## Rebuild on the prepared build VM
 

@@ -1,8 +1,9 @@
 # VMware and VirtualBox guest compatibility
 
 What the Aether 0.3 image provides inside a virtual machine, and how to install
-the vendor tools. Kernel drivers are part of the image; the vendor userspace is
-not installed by default.
+the vendor tools. Kernel drivers are part of the image. The x86_64 graphical
+desktop image also includes open-vm-tools userspace. VirtualBox Guest Additions
+are not preinstalled.
 
 ## Kernel drivers (built in)
 
@@ -23,7 +24,8 @@ misses one fails its kernel stage instead of shipping silently:
 
 Display, mouse integration, networking and shared folders work with these alone.
 Clipboard sharing, drag-and-drop and dynamic resizing of the *desktop* need the
-vendor userspace below.
+vendor userspace below. The x86_64 live desktop includes open-vm-tools for
+VMware; the sections below cover VirtualBox and other images.
 
 ## Installing the vendor tools
 
@@ -57,16 +59,29 @@ select **VMSVGA** graphics.
 
 ### VMware Tools
 
-Either install the distribution package build of open-vm-tools, or run the
-installer shipped with VMware:
+The x86_64 graphical desktop image includes source-built open-vm-tools
+13.1.0-25218885. It supplies `vmtoolsd`, `vmware-user-suid-wrapper`, the
+clipboard/drag-and-drop plugin and the display resolution plugin. Do not run
+the VMware Tools installer to add them; the kernel modules are already in the
+image.
 
-```sh
-sudo ./vmware-install.pl --default
-```
+open-vm-tools starts its guest services only when `systemd-detect-virt --vm`
+reports `vmware`. In an X11 session, the user daemon loads the resolution
+plugin so VMware can set the guest resolution to match the VM window. The
+2026-12-16 ISO was tested at 1000x650, 1152x864, 1440x900, 1024x768 and
+1280x800. The desktop reflowed at each size. The test used the host
+`MKS SetGuestResolution` command, not a drag of the VM window.
+
+On an image without open-vm-tools, the desktop still boots with `vmwgfx` at
+1280x800. `aether-vmware-tools` reports the missing components. The guest
+services are inactive. Host resolution requests do nothing, and clipboard and
+drag-and-drop do not work. To add open-vm-tools, use an installed system or
+build a new image with the userspace. Changes on the read-only live ISO
+disappear after reboot.
 
 The first boot already selects the **X11** session under VMware, because
 open-vm-tools clipboard and drag-and-drop exist only in X11; Wayland gets
-neither. After installing, `aether-vmware-tools` reports what is present:
+neither. `aether-vmware-tools` reports what is present:
 
 ```sh
 aether-vmware-tools            # hypervisor, components, services, session
@@ -75,8 +90,9 @@ aether-vmware-tools check      # exit non-zero unless integration is active
 ```
 
 `aether-vmware-tools` only inspects and enables; it installs nothing and makes
-no network request. When open-vm-tools is absent the image stage prints a
-warning and continues instead of failing the build.
+no network request. When open-vm-tools components are absent, the image stage
+prints a message and continues. It disables the VMware guest services and
+keeps the X11 session pinning instead of failing the build.
 
 ## Live ISO versus installed system
 
@@ -90,8 +106,13 @@ driver used for VMware; `vboxvideo` covers the older VBoxSVGA/VBoxVGA choice.
 
 ## Status
 
-Kernel options are configured but the final image has not been booted with
-them, and neither installer has been run inside Aether. Treat this as
-implemented, not certified. The image still ships no open-vm-tools or
-VirtualBox userspace; the session configuration degrades to a warning when
-those components are absent instead of failing the build.
+The x86_64 live ISO booted in VMware Workstation with the in-kernel drivers and
+the source-built open-vm-tools userspace. Host resolution changes worked at the
+five sizes listed above. The earlier ISO without open-vm-tools booted at a
+fixed 1280x800 and reported the missing components. The current ISO has not
+been tested with the VMware vendor installer, and VirtualBox Guest Additions
+have not been installed or boot-tested in this image. The user confirmed
+clipboard and drag-and-drop on an earlier guest; they were not rechecked on
+this ISO. The image includes no VirtualBox userspace. When open-vm-tools
+components are absent, the image configuration prints a message and keeps the
+X11 session pinning instead of failing the build.

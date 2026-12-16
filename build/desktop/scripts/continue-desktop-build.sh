@@ -14,7 +14,7 @@ grep -qx 'EXIT 0' "$base/logs/desktop/build.status" || {
     exit 1
 }
 failures="$base/build/native-desktop/failures.txt"
-for stage in dependencies frameworks plasma apps; do
+for stage in dependencies frameworks plasma apps vmtools; do
     echo "STAGE $stage" | tee -a "$status"
     : >"$failures"
     AETHER_BUILD_LABEL="$stage" bash "$base/desktop/scripts/run-desktop-build.sh" "build-desktop-$stage.py"

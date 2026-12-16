@@ -1,0 +1,176 @@
+From: Aether Linux <aether@localhost>
+Subject: [PATCH] resolutionSet: support Xorg modesetting Virtual-N outputs
+
+The Xorg modesetting driver names vmwgfx outputs "Virtual-1" through
+"Virtual-8", while open-vm-tools only accepts the "Virtual1" form used by
+xf86-video-vmware. Without this, ResolutionCanSet() fails and the plugin
+never advertises tools.capability.resolution_server, so VMware cannot
+resize the guest. Match the hyphenated form first because the scanf %u
+conversion accepts a leading minus sign.
+
+Modesetting also exposes one CRTC with no possible outputs. Allow that
+layout when at least one output has a CRTC, and skip outputs that have no
+CRTC when disabling, reverting or setting up displays.
+
+Modesetting rejects an autofit mode with empty timing fields. Add the same
+fake timing values that the vmwgfx kernel driver uses for preferred modes.
+If display setup still fails, restore the original screen size and CRTC
+settings and report failure instead of leaving the screen black.
+--- a/services/plugins/resolutionSet/resolutionRandR12.c
++++ b/services/plugins/resolutionSet/resolutionRandR12.c
+@@ -285,7 +285,8 @@
+          goto out_err;
+       }
+ 
+-      if (sscanf(output->name, RR12_OUTPUT_FORMAT, &num) != 1) {
++      if (sscanf(output->name, "Virtual-%u", &num) != 1 &&
++          sscanf(output->name, RR12_OUTPUT_FORMAT, &num) != 1) {
+          XRRFreeOutputInfo(output);
+          continue;
+       }
+@@ -344,8 +345,17 @@
+     * Confidence check. This should never really happen with our drivers.
+     */
+ 
++   /*
++    * The Xorg modesetting driver can expose an extra CRTC with no possible
++    * outputs (vmwgfx reports 8 outputs and 8 CRTCs, but the last CRTC has no
++    * possible output). Only fail when no output has a CRTC at all.
++    */
+    if (numVMWCrtc != nVMWOutput) {
+-      g_warning("%s: Crtc / Output number mismatch.\n", __func__);
++      g_debug("%s: %u of %u outputs have a CRTC.\n", __func__,
++              numVMWCrtc, nVMWOutput);
++   }
++   if (numVMWCrtc == 0) {
++      g_warning("%s: No output has a CRTC.\n", __func__);
+       goto out_err;
+    }
+ 
+@@ -404,10 +414,15 @@
+    }
+ 
+    for (i = ndisplays; i < info->nOutput; ++i) {
+-      crtc = info->crtcs[info->outputs[i].crtc];
++      int crtcIndex = info->outputs[i].crtc;
++
++      if (crtcIndex < 0) {
++         continue;
++      }
++      crtc = info->crtcs[crtcIndex];
+ 
+       if (crtc->mode != None &&
+-          XRRSetCrtcConfig(display, xrrRes, xrrRes->crtcs[i],
++          XRRSetCrtcConfig(display, xrrRes, xrrRes->crtcs[crtcIndex],
+                            CurrentTime, 0, 0, None, RR_Rotate_0, NULL, 0) !=
+           Success) {
+          return FALSE;
+@@ -732,6 +747,20 @@
+    modeInfo = XRRAllocModeInfo(name, strlen(name));
+    modeInfo->width = width;
+    modeInfo->height = height;
++   /*
++    * Xorg modesetting needs valid timing fields. vmwgfx only uses the frame
++    * dimensions, but RandR validates the mode when configuring a CRTC. Use
++    * the same fake timings as the vmwgfx kernel driver.
++    */
++   modeInfo->hSyncStart = width + 50;
++   modeInfo->hSyncEnd = modeInfo->hSyncStart + 50;
++   modeInfo->hTotal = modeInfo->hSyncEnd + 50;
++   modeInfo->vSyncStart = height + 50;
++   modeInfo->vSyncEnd = modeInfo->vSyncStart + 50;
++   modeInfo->vTotal = modeInfo->vSyncEnd + 50;
++   modeInfo->dotClock = (unsigned long)modeInfo->hTotal *
++                        modeInfo->vTotal / 100 * 6 * 1000;
++   modeInfo->modeFlags = RR_HSyncNegative | RR_VSyncPositive;
+    newMode = XRRCreateMode(display, rootWin, modeInfo);
+    if (newMode == None) {
+       XRRFreeModeInfo(modeInfo);
+@@ -778,11 +807,18 @@
+                    int width,               // IN: Width of scanout area
+                    int height)              // IN: Height of scanout area
+ {
+-   RRCrtc crtcID = info->xrrRes->crtcs[rrOutput->crtc];
+-   XRRCrtcInfo *crtcInfo = info->crtcs[rrOutput->crtc];
++   RRCrtc crtcID;
++   XRRCrtcInfo *crtcInfo;
+    XRRModeInfo *mode;
+    Status ret;
+ 
++   if (rrOutput->crtc < 0) {
++      g_warning("%s: Output has no CRTC.\n", __func__);
++      return FALSE;
++   }
++   crtcID = info->xrrRes->crtcs[rrOutput->crtc];
++   crtcInfo = info->crtcs[rrOutput->crtc];
++
+    mode = RandR12MatchMode(display, rootWin, rrOutput, info, width, height);
+ 
+    g_debug("%s: Setting up RandR Crtc %d. %dx%d@%d,%d: \"%s\"\n",
+@@ -916,14 +952,32 @@
+    XRRScreenResources *xrrRes = info->xrrRes;
+    XRRCrtcInfo *crtc;
+    RRCrtc crtcID;
++   unsigned int xmm;
++   unsigned int ymm;
+ 
+    g_debug("%s: Reverting to original setup.\n", __func__);
+ 
+-   for (i = 0; i < info->nOutput; ++i) {
++   /*
++    * Restore the original framebuffer size first so the old CRTC modes fit
++    * back into the screen.
++    */
++   xmm = (int)(MILLIS_PER_INCH * info->origWidth /
++               ((double)info->xdpi) + 0.5);
++   ymm = (int)(MILLIS_PER_INCH * info->origHeight /
++               ((double)info->ydpi) + 0.5);
++   XRRSetScreenSize(display, rootWin, info->origWidth, info->origHeight,
++                    xmm, ymm);
++   XSync(display, FALSE);
+ 
++   for (i = 0; i < info->nOutput; ++i) {
+       RandR12Output *rrOutput = &info->outputs[i];
+-      crtc = info->crtcs[rrOutput->crtc];
+-      crtcID = xrrRes->crtcs[rrOutput->crtc];
++      int crtcIndex = rrOutput->crtc;
++
++      if (crtcIndex < 0) {
++         continue;
++      }
++      crtc = info->crtcs[crtcIndex];
++      crtcID = xrrRes->crtcs[crtcIndex];
+ 
+       if (XRRSetCrtcConfig(display, info->xrrRes, crtcID,
+                            CurrentTime, crtc->x, crtc->y,
+@@ -1031,14 +1085,10 @@
+       if (!RandR12SetupOutput(dpy, rootWin, info, &info->outputs[i],
+                               vmwin->x_org, vmwin->y_org, vmwin->width,
+                               vmwin->height)) {
+-
+-         /*
+-          * If this fails, something is seriously wrong, so
+-          * we don't try to revert at this point.
+-          */
+-
+-         g_warning("%s: Setup VMware display %d failed, "
+-                   "but we're not reverting the operation.\n", __func__, i);
++         g_warning("%s: Setup VMware display %d failed, reverting.\n",
++                   __func__, i);
++         RandR12Revert(dpy, rootWin, &info);
++         goto out_ungrab;
+       }
+    }
+ 
+--- a/services/plugins/resolutionSet/resolutionX11.c
++++ b/services/plugins/resolutionSet/resolutionX11.c
+@@ -468,7 +468,8 @@
+                break;
+             }
+ 
+-            if (sscanf(xrrOutput->name, RR12_OUTPUT_FORMAT, &num) != 1 ||
++            if ((sscanf(xrrOutput->name, "Virtual-%u", &num) != 1 &&
++                 sscanf(xrrOutput->name, RR12_OUTPUT_FORMAT, &num) != 1) ||
+                 num < 1) {
+                XRRFreeOutputInfo(xrrOutput);
+                break;

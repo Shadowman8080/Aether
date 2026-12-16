@@ -10,10 +10,11 @@ Discover 6.7.4 are compiled from pinned upstream sources and installed into the
 image; dpkg itself owns the **456-package** database. `apt-get`, `dpkg`,
 `apt-cache`, `packagekitd` and `plasma-discover` all run in the live session.
 The rebuilt ISO is `aether-0.3-x86_64.iso`, SHA-256
-`910b0fec188a1ded2893a4cc1415da7237c4ede9a5128d27549f4113307dadcb`
-([release notes](docs/release-20261129.md)). The 12 December 2026 rebuild sizes
-the installer to the screen, keeps its buttons above the desktop dock, and adds
-a **Try or Install Aether** icon to the live desktop.
+`d783360d9c3e17431f7fa14473d4ea97ab541a8c80d00733b1a2a7402e64fbc7`
+([release notes](docs/release-20261129.md)). The 16 December 2026 rebuild adds
+source-built open-vm-tools userspace, so VMware can set the guest resolution to
+match the VM window. It also keeps the installer sized to the screen and the
+**Try or Install Aether** desktop icon from 12 December.
 
 **Still true from earlier snapshots:** Beam and Pilot are implemented and
 unit-tested in source, but no published image contains them; public OS update
@@ -360,6 +361,10 @@ The full per-area breakdown lives in [`docs/verification.md`](docs/verification.
 - The package-manager chain (dpkg 1.23.11, apt 3.3.3, PackageKit 1.4.0,
   Discover 6.7.4) is installed in the image; 456 packages are dpkg-owned, and
   `dpkg --audit` / `apt-get check` exit clean in the live ISO
+- VMware Workstation: the 16 December ISO includes source-built open-vm-tools.
+  Host resolution requests changed the live desktop to 1000x650, 1152x864,
+  1440x900, 1024x768 and back to 1280x800. An earlier ISO without open-vm-tools
+  stayed at 1280x800 and reported the missing components.
 - GMP / MPFR / MPC rebuilt for a baseline x86-64 CPU; upstream test suites pass
   (198 MPFR tests, 75 MPC tests)
 - UEFI disk boot: graphical login, wrong-password rejection, **mandatory
@@ -397,7 +402,9 @@ The full per-area breakdown lives in [`docs/verification.md`](docs/verification.
   a shipped revocation feature. Kernel module signatures are *not enforced*.
 - BIOS unlock automation is **intermittent** and is not marked as passing; UEFI
   is the recommended configuration
-- Native VMware/VirtualBox clipboard and drag-drop are only partially verified
+- Native VMware/VirtualBox clipboard and drag-drop are only partially verified.
+  The user confirmed VMware clipboard and drag-and-drop on an earlier guest. The
+  16 December ISO was not rechecked for them, and VirtualBox remains untested.
 
 ## Secure Boot
 

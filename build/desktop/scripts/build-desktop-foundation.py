@@ -34,7 +34,10 @@ def _build(key,kind='cmake',opts=()):
      assert (dest/name).resolve().is_relative_to(dest.resolve())
     t.extractall(dest)
   else:
-   with tarfile.open(archive) as t: t.extractall(dest,filter='data')
+   # libtirpc's pinned release tarball has an absolute INSTALL symlink (a
+   # documentation link only); the stricter data filter rejects that link.
+   extract_filter='tar' if key=='libtirpc' else 'data'
+   with tarfile.open(archive) as t: t.extractall(dest,filter=extract_filter)
   (dest/'.extracted').touch()
  src=dest if key in ('docbook-45-xml','inter-font') else next(p for p in dest.iterdir() if p.is_dir())
  # Some Xorg libraries have dropped autotools in their release tarballs.
@@ -53,6 +56,14 @@ def _build(key,kind='cmake',opts=()):
   if key=='plasma-workspace': run(['python3','/recipes/scripts/patch-aurasearch.py',str(src)],src,log)
   if key=='kdeplasma-addons': run(['python3','/recipes/scripts/patch-optional-kameleon.py',str(src)],src,log)
   if key=='breeze': run(['python3','/recipes/scripts/patch-aether-decoration.py',str(src)],src,log)
+  if key=='libsigc++': run(['sed','-i',"s/'system',//",'meson.build'],src,log)
+  if key=='open-vm-tools':
+   run(['sed','-i','s/enable_vgauth = "no"/enable_vgauth="no"/g','configure'],src,log)
+   # Newer glibc headers keep const through strchr/strstr results; open-vm-tools
+   # builds with -Werror and still assigns those to char pointers in places.
+   run(['sed','-i','s/CFLAGS="$CFLAGS -Werror"/CFLAGS="$CFLAGS -Werror -Wno-error=discarded-qualifiers"/g','configure'],src,log)
+   for patchfile in sorted(Path('/recipes/patches/vmtools').glob('*.patch')):
+    run(['patch','-Np1','-i',str(patchfile)],src,log)
   if kind=='cmake-bootstrap':
    STATE['phase']='configure'
    run(['./bootstrap','--prefix=/usr','--parallel='+jobs,'--','-DCMAKE_BUILD_TYPE=Release'],src,log)

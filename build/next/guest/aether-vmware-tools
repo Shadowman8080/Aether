@@ -92,6 +92,17 @@ else
     printf '  MISSING  clipboard/drag-and-drop plugin (libdndcp.so)\n'
     fail=1
 fi
+resolution=
+for p in /usr/lib/open-vm-tools/plugins/vmusr/libresolutionSet.so \
+         /usr/lib64/open-vm-tools/plugins/vmusr/libresolutionSet.so; do
+    [ -f "$p" ] && resolution=$p
+done
+if [ -n "$resolution" ]; then
+    printf '  present  %s\n' "$resolution"
+else
+    printf '  MISSING  display-resolution plugin (libresolutionSet.so)\n'
+    fail=1
+fi
 
 printf '\nServices:\n'
 if command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then

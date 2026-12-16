@@ -34,8 +34,16 @@ These credentials apply to the clean downloadable image. An existing personal
 installation keeps its own account settings. Choose your own password when installing.
 
 For automatic mouse release, set VMware's input preferences to automatically
-grab/ungrab the mouse and set mouse optimization for games to **Never**. See
-[guest integration](guest-integration-status.md) for helper checks and limits.
+grab/ungrab the mouse and set mouse optimization for games to **Never**.
+
+The x86_64 live ISO includes open-vm-tools. In an X11 session, enable guest
+autofit in VMware to make the guest resolution match the VM window. The
+2026-12-16 image changed resolution correctly at 1000x650, 1152x864, 1440x900
+and 1024x768 in a VMware Workstation test. If open-vm-tools is absent, the
+desktop stays at 1280x800. `aether-vmware-tools` reports the missing
+components, the guest services stay inactive, and auto-fit and clipboard do
+not work. See [guest integration](guest-integration-status.md) for helper
+checks and limits.
 
 For VirtualBox, create a 64-bit Linux VM, attach the ISO, leave the firmware on
 BIOS, select VMSVGA and a USB Tablet, and enable Mouse Integration. UEFI/OVMF

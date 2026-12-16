@@ -16,10 +16,11 @@ required = (
 )
 missing = [name for name in required if not Path(name).is_file()]
 if missing:
-    # open-vm-tools is not part of this image stage. Keep the kernel driver and
-    # the X11 session pinning, and let the user install VMware Tools itself.
-    print('open-vm-tools is not installed; skipping the VMware clipboard setup: '
-          + ', '.join(missing))
+    # Keep the kernel driver and the X11 session pinning even when the vendor
+    # userspace is absent; the desktop still runs on VMware, but dynamic
+    # display resizing and clipboard transfers stay unavailable.
+    print('open-vm-tools desktop components are missing; disabling VMware '
+          'guest services and dynamic display resizing: ' + ', '.join(missing))
 else:
     for name in ('/usr/bin/vmtoolsd', '/usr/lib/open-vm-tools/plugins/vmusr/libdndcp.so',
                  '/usr/lib/open-vm-tools/plugins/vmusr/libresolutionSet.so'):
@@ -75,14 +76,11 @@ else
     rm -f "$config"
 fi
 ''', 0o755)
+dropin = '[Service]\nExecStartPre=/usr/libexec/aether-guest-display-setup\n'
 if not missing:
-    write('/etc/systemd/system/lightdm.service.d/20-aether-guest.conf', '''[Unit]
-Wants=vmtoolsd.service vmware-vmblock.service
-After=vmtoolsd.service vmware-vmblock.service
-
-[Service]
-ExecStartPre=/usr/libexec/aether-guest-display-setup
-''')
+    dropin = ('[Unit]\nWants=vmtoolsd.service vmware-vmblock.service\n'
+              'After=vmtoolsd.service vmware-vmblock.service\n\n' + dropin)
+write('/etc/systemd/system/lightdm.service.d/20-aether-guest.conf', dropin)
 write('/usr/bin/aether-vmware-session', '''#!/bin/sh
 [ "$(systemd-detect-virt --vm 2>/dev/null)" = vmware ] || exit 0
 [ "${XDG_SESSION_TYPE:-}" = x11 ] || exit 0
@@ -99,6 +97,36 @@ X-KDE-autostart-phase=1
 # First-class integration manager: reports and enables the bundled components.
 write('/usr/bin/aether-vmware-tools', Path('/recipes/guest/aether-vmware-tools').read_text(), 0o755)
 if not missing:
+    write('/etc/systemd/system/vmtoolsd.service', '''[Unit]
+Description=VMware guest services
+ConditionVirtualization=vmware
+After=local-fs.target network.target
+
+[Service]
+ExecStart=/usr/bin/vmtoolsd
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=20
+
+[Install]
+WantedBy=multi-user.target
+''')
+    write('/etc/systemd/system/vmware-vmblock.service', '''[Unit]
+Description=VMware desktop file-transfer filesystem
+ConditionVirtualization=vmware
+After=local-fs.target
+
+[Service]
+RuntimeDirectory=vmblock-fuse
+RuntimeDirectoryMode=0755
+ExecStart=/usr/bin/vmware-vmblock-fuse -f -o allow_other /run/vmblock-fuse
+ExecStop=/usr/bin/umount /run/vmblock-fuse
+Restart=on-failure
+TimeoutStopSec=20
+
+[Install]
+WantedBy=multi-user.target
+''')
     os.chown('/usr/bin/vmware-user-suid-wrapper', 0, 0)
     Path('/usr/bin/vmware-user-suid-wrapper').chmod(0o4755)
     for service in ('vmtoolsd.service', 'vmware-vmblock.service'):

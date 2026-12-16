@@ -38,3 +38,17 @@ The current VMware guest was subsequently verified on kernel build #9 with
 `vmtoolsd -n vmusr` helper. The user confirmed bidirectional clipboard sharing
 and automatic mouse release after enabling host auto-grab/ungrab and disabling
 gaming mouse mode. VirtualBox end-to-end testing remains outstanding.
+
+Validation on December 16, 2026: the x86_64 live ISO includes source-built
+open-vm-tools 13.1.0-25218885 with the clipboard and resolution plugins. In
+VMware Workstation, the live X11 desktop started at 1280x800. The host command
+`MKS SetGuestResolution` changed the guest resolution to 1000x650, 1152x864,
+1440x900, 1024x768 and back to 1280x800. The desktop reflowed correctly at each
+size. This test did not drag the VM window to exercise automatic fit. The ISO
+patch fixes output names and new-mode timing for the Xorg modesetting driver.
+
+The earlier ISO without open-vm-tools started at 1280x800. Its guest services
+were inactive, `aether-vmware-tools` reported the missing components as
+`MISSING`, and host resolution requests did not change the screen. Clipboard
+and drag-and-drop were also absent. An image without open-vm-tools keeps the
+X11 session pinning and boots normally, but it cannot fit the VM window.

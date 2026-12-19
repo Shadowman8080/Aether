@@ -77,7 +77,7 @@ graphics, VMXNET3 networking, HDA audio. Builds ran on 16 build CPUs.
   the catalog actions, reported file ids and allowed units.
 - The rebuilt release ISO is
   `/opt/aether/images/aether-0.3-x86_64-desktop.iso`, 1,862,727,680 bytes,
-  SHA-256 `0f137f2bacd316377355ec228b45da3259bca6471b3ece9716ecaaf884d51e4c`.
+  SHA-256 `8d32463590ffe247bf53e04946e5592838f66d1c4f120342535eb73c7d689b1b`.
   It is under the 2 GiB release file limit with 284,755,968 bytes of margin.
 - **Live UEFI automatic repair test:** a disposable copy of the final ISO had
   a test-only initrd service injected (the release ISO does not contain it).

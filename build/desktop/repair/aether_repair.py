@@ -1,0 +1,1132 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Aether Repair: automatic integrity checks and safe self-repair.
+
+The checker is read-only. When it finds a problem, the local on-device AI model
+is asked to choose from a small catalog of fixed repair actions. The model
+reply is untrusted input: it is parsed, checked against the detected issues and
+the catalog, and limited to allowlisted files, units and fixed argv lists. No
+model text is ever passed to a shell. A rule-based plan runs when the model is
+unavailable or its reply is rejected, and as a safety net for anything the
+model missed.
+"""
+from __future__ import annotations
+
+import argparse
+import configparser
+import hashlib
+import json
+import os
+import posixpath
+import re
+import shutil
+import socket
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+SCHEMA = 1
+ID = re.compile(r'[a-z][a-z0-9_]{0,40}\Z')
+SHA256 = re.compile(r'[0-9a-f]{64}\Z')
+KERNEL = re.compile(r'[A-Za-z0-9][A-Za-z0-9._+-]{0,63}\Z')
+UNIT = re.compile(r'[A-Za-z0-9_.@-]+\.(?:service|socket|timer|target|path|mount|slice)\Z')
+PATH_PREFIXES = ('/etc/', '/usr/bin/', '/usr/sbin/', '/usr/lib/', '/usr/libexec/',
+                 '/usr/share/xsessions/', '/usr/share/wayland-sessions/', '/usr/share/xgreeters/')
+FILE_ISSUES = ('missing_file', 'modified_file', 'invalid_config')
+SERVICE_ISSUES = ('failed_unit', 'service_inactive')
+RESTARTABLE_UNITS = ('lightdm.service', 'NetworkManager.service', 'systemd-resolved.service')
+REQUIRED_UNITS = ('lightdm.service',)
+OWN_UNITS = ('aether-repair.service', 'aether-repair-ai.service',
+             'aether-repair.timer', 'aether-repair-ai.socket')
+MAX_ACTIONS = 6
+MAX_ISSUES_IN_PROMPT = 16
+COOLDOWN_SECONDS = 600
+DEFAULT_TIMEOUT = 480
+MAX_AI_REPLY = 8000
+
+SYSTEM_PROMPT = (
+    'You are Aether Repair, the local repair planner for Aether Linux. '
+    'You receive a JSON health report and allowed_actions. '
+    'Reply with a JSON object: a short diagnosis and an actions list. '
+    'Choose only actions listed in allowed_actions that fix a reported issue. '
+    'restore_file restores the named reported file. '
+    'restart_service restarts the named reported failed or inactive service. '
+    'enable_display_manager restores the display-manager.service alias for lightdm.service. '
+    'finish_package_setup finishes interrupted package setup. '
+    'rebuild_initramfs rebuilds a missing initramfs. '
+    'Do not restart a service for a file or display_manager_link issue. '
+    'Use an empty actions list when nothing fits. '
+    'Example: issues [{"code":"missing_file","file":"lightdm_conf"},'
+    '{"code":"display_manager_link"}] -> '
+    '{"diagnosis":"The LightDM configuration is missing and the display-manager alias is broken.",'
+    '"actions":[{"action":"restore_file","file":"lightdm_conf"},'
+    '{"action":"enable_display_manager"}]}'
+)
+
+
+class RepairError(RuntimeError):
+    """A repair operation could not continue."""
+
+
+class AIUnavailable(RuntimeError):
+    """The local AI planner or its inference engine is not available."""
+
+
+def share_dir():
+    return Path(os.environ.get('AETHER_REPAIR_SHARE', '/usr/share/aether-repair'))
+
+
+def state_dir():
+    return Path(os.environ.get('AETHER_REPAIR_STATE', '/var/lib/aether/repair'))
+
+
+def ai_socket():
+    return Path(os.environ.get('AETHER_REPAIR_AI_SOCKET', '/run/aether-repair/ai.sock'))
+
+
+def disabled_path():
+    return Path(os.environ.get('AETHER_REPAIR_DISABLED', '/etc/aether-repair-disabled'))
+
+
+def system_root():
+    return Path(os.environ.get('AETHER_REPAIR_ROOT', '/'))
+
+
+def utcnow():
+    return time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
+
+
+def sha256_bytes(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def sha256_file(path):
+    digest = hashlib.sha256()
+    with open(path, 'rb') as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b''):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def sanitize_text(value, limit=400):
+    if value is None:
+        return ''
+    text = ''.join(ch if ch.isprintable() or ch in ' \t' else ' ' for ch in str(value))
+    return ' '.join(text.split())[:limit]
+
+
+def atomic_bytes(path, data, mode=0o600):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o755)
+    fd, name = tempfile.mkstemp(prefix='.' + path.name + '.', dir=str(path.parent))
+    try:
+        with os.fdopen(fd, 'wb') as stream:
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.chmod(name, mode)
+        os.replace(name, path)
+        try:
+            parent = os.open(str(path.parent), os.O_DIRECTORY)
+            try:
+                os.fsync(parent)
+            finally:
+                os.close(parent)
+        except OSError:
+            pass
+    finally:
+        if os.path.exists(name):
+            os.unlink(name)
+
+
+def atomic_json(path, value, mode=0o644):
+    atomic_bytes(path, (json.dumps(value, indent=2, sort_keys=True) + '\n').encode('utf-8'), mode)
+
+
+def normalized_system_path(value):
+    if not isinstance(value, str) or not value.startswith('/') or '\x00' in value:
+        raise ValueError('path must be absolute')
+    if posixpath.normpath(value) != value:
+        raise ValueError('path must be normalized')
+    if not value.startswith(PATH_PREFIXES):
+        raise ValueError('path is outside the protected system locations')
+    return value
+
+
+def load_baseline(share=None):
+    share = Path(share) if share else share_dir()
+    path = share / 'baseline.json'
+    try:
+        value = json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError) as exc:
+        raise RepairError('repair baseline is unavailable: ' + type(exc).__name__) from None
+    if not isinstance(value, dict) or value.get('schema') != SCHEMA or not isinstance(value.get('files'), list):
+        raise RepairError('repair baseline has an unsupported format')
+    entries = []
+    by_id = {}
+    for raw in value['files']:
+        if not isinstance(raw, dict):
+            raise RepairError('repair baseline entry is invalid')
+        identifier = raw.get('id')
+        if not isinstance(identifier, str) or not ID.fullmatch(identifier) or identifier in by_id:
+            raise RepairError('repair baseline has an invalid or duplicate file id')
+        try:
+            entry = {
+                'id': identifier,
+                'path': normalized_system_path(raw.get('path')),
+                'sha256': raw.get('sha256') if isinstance(raw.get('sha256'), str) else '',
+                'size': raw.get('size') if isinstance(raw.get('size'), int) and raw['size'] >= 0 else -1,
+                'mode': raw.get('mode') if isinstance(raw.get('mode'), int) and 0 <= raw['mode'] <= 0o777 else 0o644,
+                'restore': raw.get('restore') is True,
+            }
+        except ValueError as exc:
+            raise RepairError('repair baseline entry is invalid: ' + str(exc)) from None
+        if not SHA256.fullmatch(entry['sha256']) or entry['size'] < 0:
+            raise RepairError('repair baseline entry has invalid digest metadata')
+        link = raw.get('link')
+        if link is not None:
+            if not isinstance(link, dict):
+                raise RepairError('repair baseline symlink data is invalid')
+            try:
+                link_path = normalized_system_path(link.get('path'))
+            except ValueError as exc:
+                raise RepairError('repair baseline symlink path is invalid: ' + str(exc)) from None
+            target = link.get('target')
+            if not isinstance(target, str) or not target or len(target) > 200 or '\x00' in target:
+                raise RepairError('repair baseline symlink target is invalid')
+            entry['link'] = {'path': link_path, 'target': target}
+        entries.append(entry)
+        by_id[identifier] = entry
+    if not entries:
+        raise RepairError('repair baseline is empty')
+    return {'schema': SCHEMA, 'files': entries, 'by_id': by_id}
+
+
+def _lightdm_conf_error(text):
+    parser = configparser.ConfigParser(interpolation=None, strict=False)
+    parser.optionxform = str
+    try:
+        parser.read_string(text)
+    except configparser.Error:
+        return 'configuration does not parse'
+    if not parser.has_section('Seat:*'):
+        return 'missing [Seat:*] section'
+    for key in ('greeter-session', 'session-wrapper'):
+        if not parser.get('Seat:*', key, fallback='').strip():
+            return 'missing ' + key
+    return None
+
+
+def _lightdm_session_error(text):
+    for line in text.splitlines():
+        key, separator, value = line.partition('=')
+        if separator and key.strip() == 'user-session' and value.strip():
+            return None
+    return 'missing user-session setting'
+
+
+CONFIG_VALIDATORS = {
+    'lightdm_conf': _lightdm_conf_error,
+    'lightdm_session': _lightdm_session_error,
+}
+
+
+def detect_live(root=Path('/')):
+    root = Path(root)
+    try:
+        mounts = (root / 'proc/mounts').read_text(encoding='utf-8', errors='replace')
+        if any(line.split()[:2] == ['overlay', '/'] for line in mounts.splitlines() if line.split()):
+            return True
+    except OSError:
+        pass
+    return (root / 'run/aether-live').exists()
+
+
+def _run(runner, argv, timeout=30, env=None):
+    try:
+        return runner(argv, capture_output=True, text=True, timeout=timeout, check=False, env=env)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+
+
+def _systemctl(runner, args, timeout=15):
+    result = _run(runner, ['/usr/bin/systemctl', *args], timeout=timeout)
+    if result is None:
+        return None
+    stderr = (result.stderr or '').lower()
+    if result.returncode != 0 and ('not been booted with systemd' in stderr or 'system has not been booted' in stderr):
+        return None
+    return result
+
+
+def _add_issue(issues, seen, issue):
+    key = issue.get('file') or (issue.get('code'), issue.get('unit'), issue.get('kernel'))
+    if key in seen:
+        return
+    seen.add(key)
+    issues.append(issue)
+
+
+def repairable_issue(issue, restorable, root):
+    """Return True only when the repair catalog has an action for this issue."""
+    code = issue.get('code')
+    if code in FILE_ISSUES:
+        return issue.get('file') in restorable
+    if code in SERVICE_ISSUES:
+        return issue.get('unit') in RESTARTABLE_UNITS
+    if code in ('display_manager_link', 'package_audit'):
+        return True
+    if code == 'missing_initramfs':
+        return (Path(root) / 'usr/bin/aether-mkinitramfs').is_file()
+    return False
+
+
+def collect_issues(root=None, share=None, baseline=None, runner=subprocess.run, offline=False):
+    """Collect allowlisted integrity issues. Read-only; no user files or logs."""
+    root = Path(root) if root else system_root()
+    share = Path(share) if share else share_dir()
+    baseline = baseline or load_baseline(share)
+    issues = []
+    seen = set()
+    live = detect_live(root)
+
+    for entry in baseline['files']:
+        target = root / entry['path'].lstrip('/')
+        link = entry.get('link')
+        file_problem = None
+        if link:
+            link_path = root / link['path'].lstrip('/')
+            if not os.path.lexists(link_path):
+                file_problem = ('missing_file', 'symlink is missing')
+            elif not os.path.islink(link_path) or os.readlink(link_path) != link['target']:
+                file_problem = ('modified_file', 'symlink target changed')
+        if not file_problem:
+            if not os.path.lexists(target):
+                file_problem = ('missing_file', 'file is missing')
+            elif os.path.islink(target) or not target.is_file():
+                file_problem = ('modified_file', 'file is not a regular file')
+            else:
+                try:
+                    size = target.stat().st_size
+                    if size != entry['size']:
+                        file_problem = ('modified_file', 'file size changed')
+                    elif sha256_file(target) != entry['sha256']:
+                        file_problem = ('modified_file', 'file digest changed')
+                except OSError:
+                    file_problem = ('modified_file', 'file cannot be read')
+        if file_problem:
+            code, detail = file_problem
+            _add_issue(issues, seen, {'code': code, 'severity': 'high', 'file': entry['id'],
+                                      'path': entry['path'], 'detail': detail})
+            continue
+        validator = CONFIG_VALIDATORS.get(entry['id'])
+        if validator:
+            try:
+                with open(target, 'r', encoding='utf-8', errors='replace') as stream:
+                    text = stream.read(65536)
+            except OSError:
+                text = ''
+            error = validator(text)
+            if error:
+                _add_issue(issues, seen, {'code': 'invalid_config', 'severity': 'high',
+                                          'file': entry['id'], 'path': entry['path'], 'detail': error})
+
+    link_path = root / 'etc/systemd/system/display-manager.service'
+    link_ok = False
+    if os.path.islink(link_path):
+        raw = os.readlink(link_path)
+        resolved = posixpath.normpath(posixpath.join('/etc/systemd/system', raw)) if not raw.startswith('/') else posixpath.normpath(raw)
+        if resolved in ('/usr/lib/systemd/system/lightdm.service', '/etc/systemd/system/lightdm.service'):
+            link_ok = (root / resolved.lstrip('/')).is_file()
+    if not link_ok:
+        _add_issue(issues, seen, {'code': 'display_manager_link', 'severity': 'high',
+                                  'path': '/etc/systemd/system/display-manager.service',
+                                  'detail': 'display-manager alias is missing or does not point to lightdm.service'})
+
+    if not offline:
+        failed = _systemctl(runner, ['--failed', '--no-legend', '--no-pager', '--plain'], timeout=20)
+        failed_names = []
+        if failed is not None:
+            for line in (failed.stdout or '').splitlines():
+                parts = line.split()
+                if parts and UNIT.fullmatch(parts[0]) and parts[0] not in OWN_UNITS:
+                    failed_names.append(parts[0])
+                    _add_issue(issues, seen, {'code': 'failed_unit', 'severity': 'high',
+                                              'unit': parts[0], 'detail': 'systemd unit is failed'})
+        state = _systemctl(runner, ['is-active', 'lightdm.service'], timeout=15)
+        if state is not None and 'lightdm.service' not in failed_names:
+            active = (state.stdout or '').strip()
+            if active not in ('active', 'activating', 'reloading', 'refreshing'):
+                _add_issue(issues, seen, {'code': 'service_inactive', 'severity': 'high',
+                                          'unit': 'lightdm.service',
+                                          'detail': 'lightdm service state is ' + sanitize_text(active or 'inactive', 30)})
+
+        dpkg = root / 'usr/bin/dpkg'
+        if dpkg.is_file() and (root / 'var/lib/dpkg/status').is_file():
+            audit = _run(runner, [str(dpkg), '--audit'], timeout=30)
+            if audit is not None and (audit.stdout or '').strip():
+                _add_issue(issues, seen, {'code': 'package_audit', 'severity': 'medium',
+                                          'detail': 'dpkg --audit reports unfinished package work'})
+
+    if not live:
+        boot = root / 'boot'
+        if boot.is_dir():
+            for kernel_file in sorted(boot.glob('vmlinuz-*')):
+                version = kernel_file.name[len('vmlinuz-'):]
+                if not KERNEL.fullmatch(version):
+                    continue
+                if not (boot / ('initramfs-' + version + '.img')).is_file():
+                    _add_issue(issues, seen, {'code': 'missing_initramfs', 'severity': 'high',
+                                              'kernel': version,
+                                              'detail': 'initramfs is missing for kernel ' + version})
+    restorable = set(restorable_ids(baseline))
+    return [issue for issue in issues if repairable_issue(issue, restorable, root)]
+
+
+def restorable_ids(baseline):
+    return [entry['id'] for entry in baseline['files'] if entry['restore']]
+
+
+def prompt_catalog(report, baseline):
+    """Build a small catalog that only lists actions and values that fit this report."""
+    issues = [issue for issue in report.get('issues', []) if isinstance(issue, dict)]
+    codes = {issue.get('code') for issue in issues}
+    restorable = set(restorable_ids(baseline))
+    files = []
+    for issue in issues:
+        identifier = issue.get('file')
+        if issue.get('code') in FILE_ISSUES and identifier in restorable and identifier not in files:
+            files.append(identifier)
+    units = []
+    for issue in issues:
+        unit = issue.get('unit')
+        if issue.get('code') in SERVICE_ISSUES and unit in RESTARTABLE_UNITS and unit not in units:
+            units.append(unit)
+    catalog = []
+    if files:
+        catalog.append({'action': 'restore_file', 'fields': {'file': files},
+                        'description': 'Restore a reported system file from the pristine store.'})
+    if units:
+        catalog.append({'action': 'restart_service', 'fields': {'unit': units},
+                        'description': 'Restart a reported failed or inactive service.'})
+    if 'display_manager_link' in codes:
+        catalog.append({'action': 'enable_display_manager',
+                        'description': 'Restore the display-manager alias for lightdm.service.'})
+    if 'package_audit' in codes:
+        catalog.append({'action': 'finish_package_setup',
+                        'description': 'Run dpkg --configure -a to finish package setup.'})
+    if 'missing_initramfs' in codes:
+        catalog.append({'action': 'rebuild_initramfs',
+                        'description': 'Rebuild the missing initramfs for the kernel.'})
+    return catalog
+
+
+def response_schema(report, baseline):
+    """Constrain model decoding to catalog actions and values that fit this report."""
+    variants = []
+    for item in prompt_catalog(report, baseline):
+        action = item['action']
+        properties = {'action': {'enum': [action]}}
+        required = ['action']
+        if action == 'restore_file':
+            properties['file'] = {'type': 'string', 'enum': list(item['fields']['file'])}
+            required.append('file')
+        elif action == 'restart_service':
+            properties['unit'] = {'type': 'string', 'enum': list(item['fields']['unit'])}
+            required.append('unit')
+        variants.append({'type': 'object', 'properties': properties, 'required': required,
+                         'additionalProperties': False})
+    actions = {'type': 'array', 'maxItems': MAX_ACTIONS}
+    if variants:
+        actions['items'] = {'anyOf': variants}
+    else:
+        actions['maxItems'] = 0
+    return {
+        'type': 'object',
+        'properties': {'diagnosis': {'type': 'string', 'maxLength': 240}, 'actions': actions},
+        'required': ['diagnosis', 'actions'],
+        'additionalProperties': False,
+    }
+
+
+def build_ai_messages(report, baseline):
+    issues = []
+    for issue in report.get('issues', [])[:MAX_ISSUES_IN_PROMPT]:
+        item = {}
+        for key in ('code', 'file', 'path', 'unit', 'kernel', 'detail'):
+            if key in issue:
+                item[key] = sanitize_text(issue[key], 160) if isinstance(issue[key], str) else issue[key]
+        issues.append(item)
+    payload = {'issues': issues, 'allowed_actions': prompt_catalog(report, baseline)}
+    return [{'role': 'system', 'content': SYSTEM_PROMPT},
+            {'role': 'user', 'content': json.dumps(payload, separators=(',', ':'))}]
+
+
+def ask_local_ai(messages, socket_path=None, timeout=DEFAULT_TIMEOUT, schema=None):
+    path = Path(socket_path) if socket_path else ai_socket()
+    request = {'messages': messages, 'max_tokens': 120}
+    if schema is not None:
+        request['response_format'] = {
+            'type': 'json_schema',
+            'json_schema': {'name': 'aether_repair_plan', 'strict': True, 'schema': schema},
+        }
+    raw = json.dumps(request, separators=(',', ':')).encode('utf-8')
+    if len(raw) > 60000:
+        raise AIUnavailable('request is too large for the local AI planner')
+    connection = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    connection.settimeout(timeout)
+    try:
+        connection.connect(str(path))
+        connection.sendall(raw + b'\n')
+        connection.shutdown(socket.SHUT_WR)
+        chunks = []
+        total = 0
+        while True:
+            block = connection.recv(65536)
+            if not block:
+                break
+            total += len(block)
+            if total > 262144:
+                raise AIUnavailable('the local AI reply is too large')
+            chunks.append(block)
+            if b'\n' in block:
+                break
+        data = b''.join(chunks).split(b'\n', 1)[0]
+        if not data:
+            raise AIUnavailable('the local AI service closed without a reply')
+        value = json.loads(data.decode('utf-8', errors='replace'))
+    except (OSError, ValueError) as exc:
+        raise AIUnavailable('local AI planner is unavailable: ' + type(exc).__name__) from None
+    finally:
+        connection.close()
+    if not isinstance(value, dict) or not value.get('ok') or not isinstance(value.get('answer'), str):
+        error = value.get('error') if isinstance(value, dict) else None
+        raise AIUnavailable(sanitize_text(error or 'the local AI service returned an error', 160))
+    return value
+
+
+def extract_model_json(answer):
+    if not isinstance(answer, str) or len(answer) > MAX_AI_REPLY:
+        raise ValueError('reply is missing or too long')
+    text = answer.strip()
+    fenced = re.match(r'^```(?:json)?\s*(.*?)\s*```$', text, flags=re.S)
+    if fenced:
+        text = fenced.group(1)
+    try:
+        return json.loads(text)
+    except ValueError:
+        start, end = text.find('{'), text.rfind('}')
+        if start >= 0 and end > start:
+            try:
+                return json.loads(text[start:end + 1])
+            except ValueError:
+                pass
+        raise ValueError('reply is not valid JSON') from None
+
+
+def validate_plan(value, report, baseline):
+    """Accept only catalog actions that match detected issues. Returns (plan, errors)."""
+    errors = []
+    if not isinstance(value, dict):
+        return None, ['reply must be a JSON object']
+    diagnosis = value.get('diagnosis', '')
+    if not isinstance(diagnosis, str):
+        errors.append('diagnosis must be text')
+    elif len(diagnosis) > 400:
+        errors.append('diagnosis is too long')
+    raw_actions = value.get('actions')
+    if not isinstance(raw_actions, list):
+        return None, ['actions must be a list']
+    if len(raw_actions) > MAX_ACTIONS:
+        errors.append('too many actions')
+    file_issues = {}
+    unit_issues = {}
+    codes = set()
+    for issue in report.get('issues', []):
+        if not isinstance(issue, dict):
+            continue
+        code = issue.get('code')
+        if isinstance(code, str):
+            codes.add(code)
+            if code in FILE_ISSUES and isinstance(issue.get('file'), str):
+                file_issues.setdefault(issue['file'], set()).add(code)
+            if code in SERVICE_ISSUES and isinstance(issue.get('unit'), str):
+                unit_issues.setdefault(issue['unit'], set()).add(code)
+    restorable = set(restorable_ids(baseline))
+    plan = []
+    seen = set()
+    for item in raw_actions:
+        if not isinstance(item, dict):
+            errors.append('each action must be an object')
+            continue
+        action = item.get('action')
+        if not isinstance(action, str):
+            errors.append('action id must be text')
+            continue
+        normalized = None
+        if action == 'restore_file':
+            file_id = item.get('file')
+            if not isinstance(file_id, str):
+                errors.append('restore_file needs a file id')
+            elif file_id not in restorable:
+                errors.append('restore_file cannot restore ' + sanitize_text(file_id, 50))
+            elif file_id not in file_issues:
+                errors.append('restore_file ' + file_id + ' does not match a reported file issue')
+            else:
+                normalized = {'action': 'restore_file', 'file': file_id}
+        elif action == 'restart_service':
+            unit_id = item.get('unit')
+            if not isinstance(unit_id, str) or unit_id not in RESTARTABLE_UNITS:
+                errors.append('restart_service unit is not allowlisted')
+            elif unit_id not in unit_issues:
+                errors.append('restart_service ' + unit_id + ' does not match a reported service issue')
+            else:
+                normalized = {'action': 'restart_service', 'unit': unit_id}
+        elif action == 'enable_display_manager':
+            if 'display_manager_link' not in codes:
+                errors.append('enable_display_manager does not match a reported issue')
+            else:
+                normalized = {'action': 'enable_display_manager'}
+        elif action == 'finish_package_setup':
+            if 'package_audit' not in codes:
+                errors.append('finish_package_setup does not match a reported issue')
+            else:
+                normalized = {'action': 'finish_package_setup'}
+        elif action == 'rebuild_initramfs':
+            if 'missing_initramfs' not in codes:
+                errors.append('rebuild_initramfs does not match a reported issue')
+            else:
+                normalized = {'action': 'rebuild_initramfs'}
+        else:
+            errors.append('unknown action: ' + sanitize_text(action, 40))
+        if normalized:
+            key = json.dumps(normalized, sort_keys=True)
+            if key not in seen:
+                seen.add(key)
+                plan.append(normalized)
+    if errors:
+        return None, errors[:6]
+    return plan, []
+
+
+def fallback_plan(report, baseline, root=None):
+    """Deterministic plan from detected issues, used when AI is absent or misses fixes."""
+    root = Path(root) if root else system_root()
+    files = {entry['id']: entry for entry in baseline['files']}
+    first, restores, rebuild, package, restarts = [], [], [], [], []
+    issues = report.get('issues', [])
+    for issue in issues:
+        code = issue.get('code')
+        if code == 'display_manager_link' and not first:
+            first.append({'action': 'enable_display_manager'})
+        if code in FILE_ISSUES:
+            identifier = issue.get('file')
+            entry = files.get(identifier)
+            if entry and entry['restore'] and identifier not in restores:
+                restores.append(identifier)
+        if code == 'missing_initramfs' and not rebuild and (root / 'usr/bin/aether-mkinitramfs').is_file():
+            rebuild.append({'action': 'rebuild_initramfs'})
+        if code == 'package_audit' and not package and (root / 'usr/bin/dpkg').is_file():
+            package.append({'action': 'finish_package_setup'})
+        if code in SERVICE_ISSUES:
+            unit = issue.get('unit')
+            if unit in RESTARTABLE_UNITS and unit not in restarts:
+                restarts.append(unit)
+    return (first + [{'action': 'restore_file', 'file': name} for name in sorted(restores)]
+            + rebuild + package
+            + [{'action': 'restart_service', 'unit': unit} for unit in restarts])
+
+
+def choose_plan(report, baseline, root=None, allow_ai=True, ai_ask=None, timeout=DEFAULT_TIMEOUT):
+    fallback = fallback_plan(report, baseline, root=root)
+    ai_info = {'attempted': False, 'used': False, 'model': None, 'error': None}
+    diagnosis = ''
+    if allow_ai and report.get('issues') and prompt_catalog(report, baseline):
+        ai_info['attempted'] = True
+        try:
+            messages = build_ai_messages(report, baseline)
+            if ai_ask is not None:
+                result = ai_ask(messages)
+            else:
+                result = ask_local_ai(messages, schema=response_schema(report, baseline))
+            if isinstance(result, dict):
+                answer = result.get('answer')
+                model = result.get('model')
+            else:
+                answer, model = result, None
+            if isinstance(model, str):
+                ai_info['model'] = sanitize_text(model, 80)
+            value = extract_model_json(answer)
+            plan, errors = validate_plan(value, report, baseline)
+            if errors:
+                raise ValueError('; '.join(errors))
+            ai_info['used'] = True
+            diagnosis = sanitize_text(value.get('diagnosis', ''), 400)
+            if plan or not fallback:
+                return {'actions': plan, 'planner': 'ai', 'diagnosis': diagnosis, 'ai': ai_info}
+            ai_info['error'] = 'the local AI proposed no action; a rule-based plan was used'
+        except (AIUnavailable, ValueError) as exc:
+            ai_info['error'] = sanitize_text(str(exc), 200)
+        except Exception as exc:  # Never let a planner defect stop the safety net.
+            ai_info['error'] = 'AI planner failed: ' + type(exc).__name__
+    if fallback:
+        return {'actions': fallback, 'planner': 'rules', 'diagnosis': diagnosis, 'ai': ai_info}
+    return {'actions': [], 'planner': 'ai' if ai_info['used'] else 'none',
+            'diagnosis': diagnosis, 'ai': ai_info}
+
+
+def _result(action, status, detail, **params):
+    value = {'action': action['action'], 'status': status, 'detail': sanitize_text(detail, 200)}
+    if params:
+        value['params'] = params
+    return value
+
+
+def apply_actions(actions, report, baseline, root=None, share=None, runner=subprocess.run,
+                  systemctl_path=None, dry_run=False):
+    """Apply validated actions. Returns one result record per action. Never uses a shell."""
+    root = Path(root) if root else system_root()
+    share = Path(share) if share else share_dir()
+    entries = baseline['by_id']
+    codes = {issue.get('code') for issue in report.get('issues', [])}
+    results = []
+    for action in actions:
+        name = action.get('action') if isinstance(action, dict) else None
+        if name == 'restore_file' and set(action) == {'action', 'file'}:
+            identifier = action['file']
+            entry = entries.get(identifier)
+            if not entry or not entry['restore']:
+                results.append(_result(action, 'skipped', 'file is not restorable', file=str(identifier)))
+                continue
+            if dry_run:
+                results.append(_result(action, 'planned', 'would restore ' + entry['path'], file=identifier))
+                continue
+            results.append(_restore_file(action, entry, share, root))
+        elif name == 'restart_service' and set(action) == {'action', 'unit'}:
+            unit = action['unit']
+            if unit not in RESTARTABLE_UNITS or unit not in {
+                    issue.get('unit') for issue in report.get('issues', []) if issue.get('code') in SERVICE_ISSUES}:
+                results.append(_result(action, 'skipped', 'service is not allowlisted for the reported issue', unit=str(unit)))
+                continue
+            if dry_run:
+                results.append(_result(action, 'planned', 'would restart ' + unit, unit=unit))
+                continue
+            command = systemctl_path or '/usr/bin/systemctl'
+            result = _run(runner, [command, 'restart', unit], timeout=90)
+            if result is not None and result.returncode == 0:
+                results.append(_result(action, 'ok', 'restarted ' + unit, unit=unit))
+            else:
+                results.append(_result(action, 'failed', 'systemctl restart failed', unit=unit))
+        elif name == 'enable_display_manager' and set(action) == {'action'}:
+            if 'display_manager_link' not in codes:
+                results.append(_result(action, 'skipped', 'no display-manager issue was reported'))
+                continue
+            if dry_run:
+                results.append(_result(action, 'planned', 'would enable lightdm.service'))
+                continue
+            command = systemctl_path or '/usr/bin/systemctl'
+            result = _run(runner, [command, 'enable', 'lightdm.service'], timeout=30)
+            if result is not None and result.returncode == 0:
+                results.append(_result(action, 'ok', 'enabled lightdm.service'))
+            else:
+                results.append(_result(action, 'failed', 'systemctl enable failed'))
+        elif name == 'finish_package_setup' and set(action) == {'action'}:
+            if 'package_audit' not in codes:
+                results.append(_result(action, 'skipped', 'no package issue was reported'))
+                continue
+            if dry_run:
+                results.append(_result(action, 'planned', 'would run dpkg --configure -a'))
+                continue
+            env = dict(os.environ, DEBIAN_FRONTEND='noninteractive')
+            result = _run(runner, ['/usr/bin/dpkg', '--configure', '-a'], timeout=300, env=env)
+            if result is not None and result.returncode == 0:
+                results.append(_result(action, 'ok', 'finished package setup'))
+            else:
+                results.append(_result(action, 'failed', 'dpkg --configure -a failed'))
+        elif name == 'rebuild_initramfs' and set(action) == {'action'}:
+            kernels = [issue.get('kernel') for issue in report.get('issues', [])
+                       if issue.get('code') == 'missing_initramfs' and isinstance(issue.get('kernel'), str)
+                       and KERNEL.fullmatch(issue['kernel'])]
+            if not kernels:
+                results.append(_result(action, 'skipped', 'no missing initramfs was reported'))
+                continue
+            if dry_run:
+                results.append(_result(action, 'planned', 'would rebuild initramfs for ' + ', '.join(kernels)))
+                continue
+            if not (root / 'usr/bin/aether-mkinitramfs').is_file():
+                results.append(_result(action, 'failed', 'aether-mkinitramfs is not installed'))
+                continue
+            if not (root / 'boot').is_dir():
+                results.append(_result(action, 'failed', '/boot is unavailable'))
+                continue
+            status, detail = 'ok', 'rebuilt initramfs for ' + ', '.join(kernels)
+            for kernel in kernels:
+                result = _run(runner, ['/usr/bin/aether-mkinitramfs', '/boot/initramfs-' + kernel + '.img'], timeout=300)
+                image = root / ('boot/initramfs-' + kernel + '.img')
+                if result is None or result.returncode != 0 or not image.is_file() or image.stat().st_size == 0:
+                    status, detail = 'failed', 'initramfs rebuild failed for ' + kernel
+                    break
+            results.append(_result(action, status, detail))
+        else:
+            results.append(_result({'action': sanitize_text(name or 'invalid', 40)}, 'skipped',
+                                   'action is not in the repair catalog'))
+    return results
+
+
+def _restore_file(action, entry, share, root):
+    identifier = entry['id']
+    source = share / 'pristine' / identifier
+    try:
+        if not source.is_file() or source.is_symlink():
+            return _result(action, 'failed', 'repair store file is missing', file=identifier)
+        data = source.read_bytes()
+        if len(data) != entry['size'] or sha256_bytes(data) != entry['sha256']:
+            return _result(action, 'failed', 'repair store file failed verification', file=identifier)
+    except OSError:
+        return _result(action, 'failed', 'repair store file cannot be read', file=identifier)
+    target = root / entry['path'].lstrip('/')
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        fd, temp = tempfile.mkstemp(prefix='.aether-repair-', dir=str(target.parent))
+        try:
+            with os.fdopen(fd, 'wb') as stream:
+                stream.write(data)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.chmod(temp, entry['mode'])
+            if hasattr(os, 'geteuid') and os.geteuid() == 0 and root == Path('/'):
+                os.chown(temp, 0, 0)
+            if os.path.isdir(target) and not os.path.islink(target):
+                raise OSError('target is a directory')
+            os.replace(temp, target)
+        finally:
+            if os.path.exists(temp):
+                os.unlink(temp)
+        link = entry.get('link')
+        if link:
+            link_path = root / link['path'].lstrip('/')
+            if not (os.path.islink(link_path) and os.readlink(link_path) == link['target']):
+                link_path.parent.mkdir(parents=True, exist_ok=True)
+                temp_link = link_path.with_name('.aether-repair-link-' + identifier)
+                try:
+                    if os.path.lexists(temp_link):
+                        os.unlink(temp_link)
+                    os.symlink(link['target'], temp_link)
+                    os.replace(temp_link, link_path)
+                finally:
+                    if os.path.lexists(temp_link) and os.path.islink(temp_link):
+                        os.unlink(temp_link)
+        try:
+            parent = os.open(str(target.parent), os.O_DIRECTORY)
+            try:
+                os.fsync(parent)
+            finally:
+                os.close(parent)
+        except OSError:
+            pass
+        if sha256_file(target) != entry['sha256']:
+            return _result(action, 'failed', 'restored file failed verification', file=identifier)
+    except OSError as exc:
+        return _result(action, 'failed', 'restore failed: ' + type(exc).__name__, file=identifier)
+    return _result(action, 'ok', 'restored ' + entry['path'], file=identifier)
+
+
+def read_status(state=None):
+    path = (Path(state) if state else state_dir()) / 'last-run.json'
+    try:
+        value = json.loads(path.read_text(encoding='utf-8'))
+        return value if isinstance(value, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def _action_key(action):
+    return json.dumps(action, sort_keys=True)
+
+
+def _record_status(state, status, append_history=True):
+    state = Path(state)
+    state.mkdir(parents=True, exist_ok=True, mode=0o755)
+    try:
+        os.chmod(state, 0o755)
+        if hasattr(os, 'geteuid') and os.geteuid() == 0:
+            os.chown(state, 0, 0)
+    except OSError:
+        pass
+    atomic_json(state / 'last-run.json', status, 0o644)
+    if append_history:
+        history = state / 'history.jsonl'
+        try:
+            if history.exists() and history.stat().st_size > 512 * 1024:
+                os.replace(history, state / 'history.1.jsonl')
+        except OSError:
+            pass
+        summary = {key: status.get(key) for key in
+                   ('schema', 'time', 'trigger', 'outcome', 'planner', 'summary', 'healthy')}
+        summary['actions'] = [{'action': item.get('action'), 'status': item.get('status'),
+                               **({'file': item['params']['file']} if 'file' in item.get('params', {}) else {}),
+                               **({'unit': item['params']['unit']} if 'unit' in item.get('params', {}) else {})}
+                              for item in status.get('actions', [])]
+        try:
+            fd = os.open(str(history), os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+            with os.fdopen(fd, 'a', encoding='utf-8') as stream:
+                stream.write(json.dumps(summary, sort_keys=True) + '\n')
+            os.chmod(history, 0o600)
+        except OSError:
+            pass
+
+
+def _summary(status):
+    ok = [item for item in status.get('actions', []) if item.get('status') == 'ok']
+    issues = len(status.get('issues_after', []))
+    if status.get('outcome') == 'healthy':
+        return 'No problems were found.'
+    if status.get('outcome') == 'repaired':
+        return 'Aether repaired %d problem%s automatically.' % (len(ok), '' if len(ok) == 1 else 's')
+    if ok:
+        return 'Aether repaired %d problem%s, but %d issue%s need review.' % (
+            len(ok), '' if len(ok) == 1 else 's', issues, '' if issues == 1 else 's')
+    return 'Aether found %d problem%s that it could not repair automatically.' % (
+        issues, '' if issues == 1 else 's')
+
+
+def run_repair(trigger='manual', root=None, share=None, state=None, disabled=None, ai_plan_socket=None,
+               offline=False, allow_ai=True, dry_run=False, force=False,
+               ai_ask=None, runner=subprocess.run, systemctl_path=None):
+    root = Path(root) if root else system_root()
+    share = Path(share) if share else share_dir()
+    state = Path(state) if state else state_dir()
+    disabled = Path(disabled) if disabled else disabled_path()
+    if trigger == 'auto':
+        if disabled.exists():
+            return {'schema': SCHEMA, 'time': utcnow(), 'time_epoch': int(time.time()), 'trigger': trigger,
+                    'outcome': 'disabled', 'healthy': None, 'planner': 'none', 'diagnosis': '',
+                    'actions': [], 'issues_before': [], 'issues_after': [],
+                    'summary': 'Automatic repair is disabled.'}
+        last = read_status(state)
+        if (last and not force and last.get('trigger') == 'auto'
+                and isinstance(last.get('time_epoch'), int)
+                and time.time() - last['time_epoch'] < COOLDOWN_SECONDS):
+            last = dict(last)
+            last['skipped'] = True
+            return last
+
+    baseline = load_baseline(share)
+    started = int(time.time())
+    issues_before = collect_issues(root=root, share=share, baseline=baseline, runner=runner,
+                                   offline=offline)
+    status = {
+        'schema': SCHEMA, 'time': utcnow(), 'time_epoch': started, 'trigger': trigger,
+        'planner': 'none', 'diagnosis': '', 'model': None,
+        'ai': {'attempted': False, 'used': False, 'model': None, 'error': None},
+        'issues_before': issues_before, 'issues_after': issues_before, 'actions': [],
+        'healthy': not issues_before, 'notify': False, 'live': detect_live(root),
+    }
+    if not issues_before:
+        status.update({'outcome': 'healthy', 'summary': _summary(status)})
+        if not dry_run:
+            _record_status(state, status)
+        return status
+
+    selected = choose_plan({'issues': issues_before}, baseline, root=root, allow_ai=allow_ai,
+                           ai_ask=ai_ask)
+    status.update({'planner': selected['planner'], 'diagnosis': selected['diagnosis'],
+                   'model': selected['ai'].get('model'), 'ai': selected['ai']})
+    actions = list(selected['actions'])
+    if not actions:
+        status.update({'outcome': 'needs_attention', 'healthy': False,
+                       'summary': _summary(status)})
+        if not dry_run:
+            _record_status(state, status)
+        return status
+    if dry_run:
+        planned = apply_actions(actions, {'issues': issues_before}, baseline, root=root, share=share,
+                                runner=runner, systemctl_path=systemctl_path, dry_run=True)
+        for item, source in zip(planned, ['ai' if selected['planner'] == 'ai' else 'rules'] * len(planned)):
+            item['source'] = source
+        status.update({'outcome': 'planned', 'actions': planned, 'summary': _summary(status)})
+        return status
+
+    results = apply_actions(actions, {'issues': issues_before}, baseline, root=root, share=share,
+                            runner=runner, systemctl_path=systemctl_path)
+    source = 'ai' if selected['planner'] == 'ai' else 'rules'
+    for item in results:
+        item['source'] = source
+    tried = {_action_key(action) for action in actions}
+    issues_after = collect_issues(root=root, share=share, baseline=baseline, runner=runner,
+                                  offline=offline)
+    # Safety net: apply rule-based fixes for remaining issues that the AI missed.
+    if issues_after:
+        remaining = fallback_plan({'issues': issues_after}, baseline, root=root)
+        remaining = [action for action in remaining if _action_key(action) not in tried]
+        if remaining:
+            extra = apply_actions(remaining, {'issues': issues_after}, baseline, root=root, share=share,
+                                  runner=runner, systemctl_path=systemctl_path)
+            for item in extra:
+                item['source'] = 'rules'
+            results.extend(extra)
+            tried.update(_action_key(action) for action in remaining)
+            issues_after = collect_issues(root=root, share=share, baseline=baseline, runner=runner,
+                                          offline=offline)
+    status['actions'] = results
+    status['issues_after'] = issues_after
+    status['healthy'] = not issues_after
+    status['notify'] = any(item.get('status') == 'ok' for item in results)
+    status['outcome'] = 'repaired' if not issues_after else 'needs_attention'
+    status['summary'] = _summary(status)
+    _record_status(state, status)
+    return status
+
+
+def notify_user(state=None):
+    status = read_status(state) or {}
+    if not status.get('notify') or status.get('trigger') != 'auto':
+        return 0
+    token = str(status.get('time') or '')
+    if not token:
+        return 0
+    base = Path(os.environ.get('XDG_STATE_HOME', str(Path.home() / '.local/state')))
+    marker = base / 'aether-repair' / 'notified'
+    try:
+        if marker.read_text(encoding='utf-8').strip() == token:
+            return 0
+    except OSError:
+        pass
+    if not (os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY')):
+        return 0
+    ok = [item for item in status.get('actions', []) if item.get('status') == 'ok']
+    if status.get('outcome') == 'repaired':
+        text = 'Aether repaired %d problem%s automatically.' % (len(ok), '' if len(ok) == 1 else 's')
+    else:
+        text = 'Aether Repair fixed %d problem and needs review for the rest.' % len(ok)
+    popup = shutil.which('kdialog')
+    notify = shutil.which('notify-send')
+    try:
+        if popup:
+            result = subprocess.run([popup, '--title', 'Aether Repair', '--passivepopup', text, '10'],
+                                    capture_output=True, timeout=15, check=False)
+        elif notify:
+            result = subprocess.run([notify, '-a', 'Aether Repair', '-t', '8000', text],
+                                    capture_output=True, timeout=15, check=False)
+        else:
+            return 0
+    except (OSError, subprocess.TimeoutExpired):
+        return 0
+    if result.returncode == 0:
+        try:
+            marker.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+            marker.write_text(token + '\n', encoding='utf-8')
+            os.chmod(marker, 0o600)
+        except OSError:
+            pass
+    return 0
+
+
+def print_status(value):
+    if not value:
+        print('No Aether Repair run has been recorded yet.')
+        return
+    print(value.get('summary', ''))
+    print('Time: %s' % value.get('time', 'unknown'))
+    if value.get('outcome'):
+        print('Result: %s' % value['outcome'])
+    planner = value.get('planner')
+    ai = value.get('ai') or {}
+    if planner and planner != 'none':
+        line = 'Planner: %s' % planner
+        if ai.get('model'):
+            line += ' (%s)' % ai['model']
+        print(line)
+        if ai.get('error'):
+            print('AI note: %s' % ai['error'])
+    if value.get('diagnosis'):
+        print('Diagnosis: %s' % value['diagnosis'])
+    for issue in value.get('issues_before', []):
+        print('Issue: %s %s' % (issue.get('code'), issue.get('file') or issue.get('unit') or issue.get('kernel') or ''))
+    for item in value.get('actions', []):
+        params = item.get('params') or {}
+        target = params.get('file') or params.get('unit') or ''
+        print('Action: %s %s -> %s (%s)' % (item.get('action'), target, item.get('status'), item.get('detail', '')))
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog='aether-repair', description='Check and automatically repair Aether system files.')
+    sub = parser.add_subparsers(dest='command', required=True)
+    status_cmd = sub.add_parser('status', help='show the last repair result')
+    status_cmd.add_argument('--json', action='store_true')
+    check_cmd = sub.add_parser('check', help='check system integrity without changing anything')
+    check_cmd.add_argument('--json', action='store_true')
+    check_cmd.add_argument('--offline', action='store_true', help='skip live systemd and boot checks')
+    repair_cmd = sub.add_parser('repair', help='check, plan with local AI and apply safe repairs')
+    repair_cmd.add_argument('--no-ai', action='store_true', help='use only rule-based repairs')
+    repair_cmd.add_argument('--offline', action='store_true')
+    repair_cmd.add_argument('--dry-run', action='store_true')
+    auto_cmd = sub.add_parser('auto', help='service mode: check and repair, with cooldown')
+    auto_cmd.add_argument('--no-ai', action='store_true')
+    auto_cmd.add_argument('--force', action='store_true')
+    plan_cmd = sub.add_parser('plan', help='plan from a saved issue report (diagnostics)')
+    plan_cmd.add_argument('--report', required=True)
+    plan_cmd.add_argument('--no-ai', action='store_true')
+    sub.add_parser('notify', help='show a desktop notice for the last automatic repair')
+    args = parser.parse_args(argv)
+
+    try:
+        if args.command == 'status':
+            value = read_status()
+            if args.json:
+                print(json.dumps(value, indent=2, sort_keys=True))
+            else:
+                print_status(value)
+            return 0
+        if args.command == 'check':
+            baseline = load_baseline()
+            issues = collect_issues(baseline=baseline, offline=args.offline)
+            report = {'schema': SCHEMA, 'time': utcnow(), 'healthy': not issues, 'issues': issues}
+            if args.json:
+                print(json.dumps(report, indent=2, sort_keys=True))
+            elif issues:
+                print('Aether Repair found %d issue(s):' % len(issues))
+                for issue in issues:
+                    target = issue.get('file') or issue.get('unit') or issue.get('kernel') or ''
+                    print('  %s %s' % (issue.get('code'), target))
+            else:
+                print('No problems were found.')
+            return 0 if not issues else 2
+        if args.command == 'auto':
+            result = run_repair(trigger='auto', allow_ai=not args.no_ai, force=args.force)
+            print(result.get('summary', ''))
+            print_status(result)
+            return 0
+        if args.command == 'repair':
+            if hasattr(os, 'geteuid') and os.geteuid() != 0 and not args.dry_run:
+                raise RepairError('administrator access is required to apply repairs')
+            result = run_repair(trigger='manual', allow_ai=not args.no_ai,
+                                offline=args.offline, dry_run=args.dry_run)
+            print_status(result)
+            if result.get('outcome') in ('healthy', 'repaired', 'planned'):
+                return 0
+            return 2
+        if args.command == 'plan':
+            try:
+                report = json.loads(Path(args.report).read_text(encoding='utf-8'))
+            except (OSError, ValueError):
+                raise RepairError('cannot read the issue report') from None
+            if not isinstance(report, dict) or not isinstance(report.get('issues'), list):
+                raise RepairError('issue report has an unsupported format')
+            baseline = load_baseline()
+            selected = choose_plan(report, baseline, allow_ai=not args.no_ai)
+            print(json.dumps(selected, indent=2, sort_keys=True))
+            return 0
+        if args.command == 'notify':
+            return notify_user()
+    except (RepairError, ValueError, OSError) as exc:
+        print('aether-repair: ' + sanitize_text(str(exc), 300), file=sys.stderr)
+        return 1
+    return 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())

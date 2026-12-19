@@ -1,0 +1,12 @@
+[Unit]
+Description=Aether Repair local AI planner socket
+ConditionPathExists=!/etc/aether-repair-disabled
+
+[Socket]
+ListenStream=/run/aether-repair/ai.sock
+SocketMode=0600
+DirectoryMode=0755
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

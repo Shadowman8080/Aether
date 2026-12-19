@@ -1,0 +1,18 @@
+[Unit]
+Description=Check and automatically repair Aether system files
+After=local-fs.target systemd-user-sessions.service
+ConditionPathExists=!/etc/aether-repair-disabled
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/aether-repair auto
+TimeoutStartSec=1200
+Nice=10
+IOSchedulingClass=idle
+PrivateTmp=yes
+ProtectHome=yes
+ProtectClock=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+UMask=0022

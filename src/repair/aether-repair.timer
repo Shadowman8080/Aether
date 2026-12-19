@@ -1,0 +1,13 @@
+[Unit]
+Description=Periodic Aether system repair check
+ConditionPathExists=!/etc/aether-repair-disabled
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=12h
+RandomizedDelaySec=2min
+AccuracySec=1min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

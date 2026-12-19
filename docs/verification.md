@@ -62,6 +62,48 @@ graphics, VMXNET3 networking, HDA audio. Builds ran on 16 build CPUs.
 - Confirmed **no listening TCP port** is opened for AI; the path is Unix
   sockets only.
 
+**Aether Repair (verified on the 0.3 live ISO, 2026-12-19)**
+
+- `python3 src/repair/test_repair.py` runs **30 offline unit tests** and passes.
+  They cover baseline validation, tampered-store refusal, the rule fallback
+  and AI safety net, dropping issues that have no catalog repair action,
+  symlink restores, dry-run, cooldown, CLI exit codes, gateway request
+  validation and response schema bounds.
+- Native chroot planner checks used the bundled engine and local Qwen2.5 0.5B
+  Instruct (Q4_K_M) model with real replies. Four synthetic reports (two
+  modified files, a failed LightDM unit, a missing config with a broken
+  display-manager link, and a mixed report) returned valid constrained JSON
+  with `planner: ai`. JSON-schema constrained decoding keeps the model inside
+  the catalog actions, reported file ids and allowed units.
+- The rebuilt release ISO is
+  `/opt/aether/images/aether-0.3-x86_64-desktop.iso`, 1,862,727,680 bytes,
+  SHA-256 `0f137f2bacd316377355ec228b45da3259bca6471b3ece9716ecaaf884d51e4c`.
+  It is under the 2 GiB release file limit with 284,755,968 bytes of margin.
+- **Live UEFI automatic repair test:** a disposable copy of the final ISO had
+  a test-only initrd service injected (the release ISO does not contain it).
+  The service corrupted `/etc/xdg/kscreenlockerrc` and `/usr/bin/dolphin`
+  early in boot, then waited. `aether-repair.timer` started
+  `aether-repair.service` automatically. The socket-activated local AI planner
+  ran the bundled model. The recorded result was `outcome: repaired`,
+  `planner: ai`, `ai.used: true`, with two `restore_file` actions from
+  `source: ai`. Both files matched baseline SHA-256, size and mode;
+  `aether-repair check --json` exited 0 with `healthy: true`;
+  `aether-repair.timer` and `aether-repair-ai.socket` were active and enabled;
+  LightDM was active and `plasmashell` was running. Shutdown printed
+  `AETHER_LIVE_SHUTDOWN_CLEAN` and `reboot: Power down`. The QEMU run took
+  7 min 47 s.
+- **Release ISO live regression:** `test-live-iso.py uefi` and
+  `test-live-iso.py bios` both booted the unmodified release ISO to the Plasma
+  desktop, opened Konsole and powered off with `AETHER_LIVE_SHUTDOWN_CLEAN`.
+  The BIOS run also printed `reboot: Power down`.
+- `systemd-analyze verify` passes for the four repair units (the only output
+  is from pre-existing CUPS and Avahi legacy socket paths).
+- Limits: these results come from QEMU TCG with a baseline `qemu64` CPU, not
+  physical hardware. Under TCG the model planner took about four minutes; no
+  speed claim is made for physical machines. An installed-disk boot of the
+  new ISO was not tested, and repairs on live media only affect the disposable
+  overlay session.
+
 **Aether Server (off-line checks only — nothing built or booted)**
 
 - `build/server/scripts/test-server-roles.py` runs **23 unit tests** and passes.

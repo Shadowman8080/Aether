@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Aether Repair notice
+Comment=Show a notice after an automatic system repair
+Exec=/usr/bin/aether-repair notify
+NoDisplay=true
+X-KDE-autostart-phase=2

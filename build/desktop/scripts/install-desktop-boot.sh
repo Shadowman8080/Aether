@@ -26,6 +26,11 @@ mount --make-rslave "$root/dev"
 mount -t proc proc "$root/proc"
 mount -t sysfs sysfs "$root/sys"
 mount -t tmpfs tmpfs "$root/run"
+if [ -d "$base/build/repair-ai" ]; then
+    mkdir -p "$root/run/repair-ai"
+    mount --bind "$base/build/repair-ai" "$root/run/repair-ai"
+    mount -o remount,bind,ro "$root/run/repair-ai"
+fi
 mount --bind "$base/desktop" "$root/recipes"
 mount -o remount,bind,ro "$root/recipes"
 # Common assets first: the session configuration enables units that the assets

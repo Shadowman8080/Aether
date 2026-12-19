@@ -59,7 +59,7 @@ if [ -x "$root/usr/bin/systemd-hwdb" ]; then
 	chroot "$root" /usr/bin/systemd-hwdb update \
 		|| echo 'WARNING: systemd-hwdb update failed inside the image root; device naming may be incomplete.' >&2
 fi
-mksquashfs "$root" "$stage/live/rootfs.squashfs" -noappend -comp xz -processors "$(nproc)" -one-file-system -wildcards -e 'dev/*' 'proc/*' 'sys/*' 'run/*' 'tmp/*' 'build/*' 'sources/*' 'recipes/*'
+mksquashfs "$root" "$stage/live/rootfs.squashfs" -noappend -comp xz -Xbcj x86 -b 1M -processors "$(nproc)" -one-file-system -wildcards -e 'dev/*' 'proc/*' 'sys/*' 'run/*' 'tmp/*' 'build/*' 'sources/*' 'recipes/*'
 cat >"$stage/boot/grub/grub.cfg" <<'EOF'
 set default=0
 set timeout=0

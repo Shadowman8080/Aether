@@ -1,0 +1,31 @@
+[Unit]
+Description=Aether Repair local AI planner
+Requires=aether-repair-ai.socket
+After=aether-repair-ai.socket
+ConditionPathExists=!/etc/aether-repair-disabled
+
+[Service]
+Type=simple
+User=aether-repair
+Group=aether-repair
+RuntimeDirectory=aether-repair-ai
+RuntimeDirectoryMode=0700
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/usr/bin/python3 /opt/aether-repair/ai_gateway.py --activated
+Restart=no
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryMax=2G
+TasksMax=64
+UMask=0077
+TimeoutStopSec=15

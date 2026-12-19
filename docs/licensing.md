@@ -19,6 +19,7 @@ This covers:
 - `src/nimbrel/` — the Nimbrel client, gateway, engine wiring
 - `src/security/` — firewall, AppArmor, PAM and backup tooling
 - `src/updates/` — signing and TUF repository tooling
+- `src/repair/` — automatic system repair, integrity checks and the local AI planner
 - `src/assets/` — wallpapers, colour schemes, screensavers, Plymouth themes
 
 ## The GPL-3 / GPL-2 problem — read this
@@ -122,10 +123,12 @@ limited to:
 | llama.cpp | MIT |
 | Tesseract OCR | Apache-2.0 |
 | **Qwen3.5 0.8B** (model weights) | **Apache-2.0** |
+| **Qwen2.5 0.5B Instruct** (Aether Repair model weights) | **Apache-2.0** |
 
 Note that the **model weights are Apache-2.0**, not GPL. That is a separate,
 permissive grant from the inference engine's MIT licence. Provenance is pinned
-in [`../src/nimbrel/model.json`](../src/nimbrel/model.json).
+in [`../src/nimbrel/model.json`](../src/nimbrel/model.json) and
+[`../src/repair/model.json`](../src/repair/model.json).
 
 ## Per-component licensing
 

@@ -2,7 +2,7 @@
 
 **A Linux distribution built from source. Work in progress — not release-ready.**
 
-[Website](https://shadowman8080.github.io/Aether/) · [Documentation](docs/README.md) · [Development downloads](https://github.com/Shadowman8080/Aether/releases) · [October 6 progress](docs/modern-desktop-20261006.md) · [Image verification](docs/modern-desktop-20261006.md#validation)
+[Website](https://shadowman8080.github.io/Aether/) · [Documentation](docs/README.md) · [Change log](CHANGELOG.md) · [Development downloads](https://github.com/Shadowman8080/Aether/releases) · [October 6 progress](docs/modern-desktop-20261006.md) · [Image verification](docs/modern-desktop-20261006.md#validation)
 
 **New in the November 29 package-manager snapshot:** Aether now has a real
 package manager. `dpkg` 1.23.11, `apt` 3.3.3, PackageKit 1.4.0 and Plasma
@@ -485,6 +485,7 @@ Stated plainly, because a project that hides this is not worth trusting:
 Start at the **[Aether documentation hub](docs/README.md)** for setup, features,
 security, updates and developer guides.
 
+- [Change log](CHANGELOG.md)
 - [Getting started](docs/getting-started.md)
 - [Package manager: versions, patches and limits](docs/package-manager.md)
 - [Automatic repair](docs/repair.md)

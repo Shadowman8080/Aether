@@ -57,6 +57,8 @@ production update feed is available. Flatpak sources are a separate, explicit op
 
 ## Release records and future work
 
+- [Change log](../CHANGELOG.md) lists the changes in each published snapshot,
+  image rebuild and source update.
 - [0.3.3 package-manager release record](release-20261129.md) is the current
   validation summary: exact versions, the live-image checks and the limits.
 - [Next-release work log](next-release-20261007.md): accepted scope, candidate results and outstanding work.

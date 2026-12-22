@@ -9,6 +9,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import aether_repair as repair  # noqa: E402
@@ -118,6 +119,36 @@ class CheckTests(unittest.TestCase):
         self.assertIn('missing_file:lightdm_conf', issues)
         self.assertIn('modified_file:krunnerrc', issues)
         self.assertIn('modified_file:libfoo', issues)
+
+    def test_unreadable_paths_are_skipped_for_non_root_checks(self):
+        real_probe = repair._probe_path
+        target = str(self.root / 'etc/lightdm/lightdm.conf')
+
+        def probe(path):
+            if str(path) == target:
+                return 'unreadable'
+            return real_probe(path)
+
+        with mock.patch.object(repair, '_probe_path', side_effect=probe):
+            self.assertEqual(self.check(), [])
+
+    def test_unreadable_file_digest_is_skipped(self):
+        real_hash = repair.sha256_file
+
+        def hashed(path):
+            if str(path).endswith('/etc/xdg/krunnerrc'):
+                raise PermissionError(13, 'Permission denied', str(path))
+            return real_hash(path)
+
+        with mock.patch.object(repair, 'sha256_file', side_effect=hashed):
+            self.assertEqual(self.check(), [])
+
+    def test_probe_path_states(self):
+        present = self.root / 'etc/lightdm/lightdm.conf'
+        self.assertEqual(repair._probe_path(present), 'present')
+        self.assertEqual(repair._probe_path(self.root / 'etc/does-not-exist'), 'missing')
+        with mock.patch.object(repair.os, 'lstat', side_effect=PermissionError(13, 'denied')):
+            self.assertEqual(repair._probe_path(present), 'unreadable')
 
     def test_invalid_config_is_detected_even_when_digest_matches(self):
         def mutate(root, share, entries):
@@ -435,9 +466,13 @@ class RepairRunTests(unittest.TestCase):
     def test_healthy_run_records_status(self):
         status = self.run_repair(trigger='manual')
         self.assertEqual(status['outcome'], 'healthy')
+        self.assertEqual(status['summary'], 'No problems were found.')
         self.assertEqual(status['planner'], 'none')
         self.assertEqual(status['actions'], [])
-        self.assertEqual(json.loads((self.state / 'last-run.json').read_text())['outcome'], 'healthy')
+        record = json.loads((self.state / 'last-run.json').read_text())
+        self.assertEqual(record['outcome'], 'healthy')
+        self.assertEqual(record['summary'], 'No problems were found.')
+        self.assertEqual(record['summary'], status['summary'])
         self.assertEqual(self.state.stat().st_mode & 0o777, 0o755)
         self.assertEqual((self.state / 'last-run.json').stat().st_mode & 0o777, 0o644)
 

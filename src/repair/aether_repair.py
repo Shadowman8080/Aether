@@ -270,6 +270,17 @@ def _add_issue(issues, seen, issue):
     issues.append(issue)
 
 
+def _probe_path(path):
+    """Return 'present', 'missing' or 'unreadable' for a path without opening it."""
+    try:
+        os.lstat(path)
+        return 'present'
+    except (FileNotFoundError, NotADirectoryError):
+        return 'missing'
+    except OSError:
+        return 'unreadable'
+
+
 def repairable_issue(issue, restorable, root):
     """Return True only when the repair catalog has an action for this issue."""
     code = issue.get('code')
@@ -297,14 +308,27 @@ def collect_issues(root=None, share=None, baseline=None, runner=subprocess.run, 
         target = root / entry['path'].lstrip('/')
         link = entry.get('link')
         file_problem = None
+        unreadable = False
         if link:
             link_path = root / link['path'].lstrip('/')
-            if not os.path.lexists(link_path):
+            state = _probe_path(link_path)
+            if state == 'unreadable':
+                unreadable = True
+            elif state == 'missing':
                 file_problem = ('missing_file', 'symlink is missing')
-            elif not os.path.islink(link_path) or os.readlink(link_path) != link['target']:
+            elif not os.path.islink(link_path):
                 file_problem = ('modified_file', 'symlink target changed')
-        if not file_problem:
-            if not os.path.lexists(target):
+            else:
+                try:
+                    if os.readlink(link_path) != link['target']:
+                        file_problem = ('modified_file', 'symlink target changed')
+                except OSError:
+                    unreadable = True
+        if not file_problem and not unreadable:
+            state = _probe_path(target)
+            if state == 'unreadable':
+                unreadable = True
+            elif state == 'missing':
                 file_problem = ('missing_file', 'file is missing')
             elif os.path.islink(target) or not target.is_file():
                 file_problem = ('modified_file', 'file is not a regular file')
@@ -315,8 +339,14 @@ def collect_issues(root=None, share=None, baseline=None, runner=subprocess.run, 
                         file_problem = ('modified_file', 'file size changed')
                     elif sha256_file(target) != entry['sha256']:
                         file_problem = ('modified_file', 'file digest changed')
+                except PermissionError:
+                    unreadable = True
                 except OSError:
                     file_problem = ('modified_file', 'file cannot be read')
+        if unreadable:
+            # A non-root check cannot look inside root-only directories or
+            # read root-only files. Skip them instead of reporting false damage.
+            continue
         if file_problem:
             code, detail = file_problem
             _add_issue(issues, seen, {'code': code, 'severity': 'high', 'file': entry['id'],
@@ -328,7 +358,7 @@ def collect_issues(root=None, share=None, baseline=None, runner=subprocess.run, 
                 with open(target, 'r', encoding='utf-8', errors='replace') as stream:
                     text = stream.read(65536)
             except OSError:
-                text = ''
+                continue
             error = validator(text)
             if error:
                 _add_issue(issues, seen, {'code': 'invalid_config', 'severity': 'high',
@@ -926,7 +956,8 @@ def run_repair(trigger='manual', root=None, share=None, state=None, disabled=Non
         'healthy': not issues_before, 'notify': False, 'live': detect_live(root),
     }
     if not issues_before:
-        status.update({'outcome': 'healthy', 'summary': _summary(status)})
+        status['outcome'] = 'healthy'
+        status['summary'] = _summary(status)
         if not dry_run:
             _record_status(state, status)
         return status
@@ -937,8 +968,9 @@ def run_repair(trigger='manual', root=None, share=None, state=None, disabled=Non
                    'model': selected['ai'].get('model'), 'ai': selected['ai']})
     actions = list(selected['actions'])
     if not actions:
-        status.update({'outcome': 'needs_attention', 'healthy': False,
-                       'summary': _summary(status)})
+        status['outcome'] = 'needs_attention'
+        status['healthy'] = False
+        status['summary'] = _summary(status)
         if not dry_run:
             _record_status(state, status)
         return status
@@ -947,7 +979,9 @@ def run_repair(trigger='manual', root=None, share=None, state=None, disabled=Non
                                 runner=runner, systemctl_path=systemctl_path, dry_run=True)
         for item, source in zip(planned, ['ai' if selected['planner'] == 'ai' else 'rules'] * len(planned)):
             item['source'] = source
-        status.update({'outcome': 'planned', 'actions': planned, 'summary': _summary(status)})
+        status['outcome'] = 'planned'
+        status['actions'] = planned
+        status['summary'] = _summary(status)
         return status
 
     results = apply_actions(actions, {'issues': issues_before}, baseline, root=root, share=share,

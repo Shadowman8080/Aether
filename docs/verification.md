@@ -64,11 +64,12 @@ graphics, VMXNET3 networking, HDA audio. Builds ran on 16 build CPUs.
 
 **Aether Repair (verified on the 0.3 live ISO, 2026-12-19)**
 
-- `python3 src/repair/test_repair.py` runs **30 offline unit tests** and passes.
+- `python3 src/repair/test_repair.py` runs **33 offline unit tests** and passes.
   They cover baseline validation, tampered-store refusal, the rule fallback
   and AI safety net, dropping issues that have no catalog repair action,
-  symlink restores, dry-run, cooldown, CLI exit codes, gateway request
-  validation and response schema bounds.
+  skipping files a non-root check cannot read, the healthy summary, symlink
+  restores, dry-run, cooldown, CLI exit codes, gateway request validation and
+  response schema bounds.
 - Native chroot planner checks used the bundled engine and local Qwen2.5 0.5B
   Instruct (Q4_K_M) model with real replies. Four synthetic reports (two
   modified files, a failed LightDM unit, a missing config with a broken

@@ -80,8 +80,8 @@ PNG.
 
 ### The 22 December captures
 
-`37` and `38` were captured on 22 December 2026 from the final rebuilt
-`aether-0.3-x86_64-desktop.iso` (SHA-256
+`37` and `38` were captured on 22 December 2026 from the 19 December rebuild
+of `aether-0.3-x86_64-desktop.iso` (SHA-256
 `8d32463590ffe247bf53e04946e5592838f66d1c4f120342535eb73c7d689b1b`). Both use
 QEMU with OVMF UEFI firmware and KVM acceleration. Frames come from QEMU's
 `screendump` and are converted from PPM to PNG without other edits. `37` is the

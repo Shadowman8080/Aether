@@ -9,19 +9,17 @@ package manager. `dpkg` 1.23.11, `apt` 3.3.3, PackageKit 1.4.0 and Plasma
 Discover 6.7.4 are compiled from pinned upstream sources and installed into the
 image; dpkg itself owns the **456-package** database. `apt-get`, `dpkg`,
 `apt-cache`, `packagekitd` and `plasma-discover` all run in the live session.
-The rebuilt ISO is `aether-0.3-x86_64.iso`, SHA-256
-`d783360d9c3e17431f7fa14473d4ea97ab541a8c80d00733b1a2a7402e64fbc7`
-([release notes](docs/release-20261129.md)). The 16 December 2026 rebuild adds
-source-built open-vm-tools userspace, so VMware can set the guest resolution to
-match the VM window. It also keeps the installer sized to the screen and the
-**Try or Install Aether** desktop icon from 12 December.
+The release ISO is `aether-0.3-x86_64.iso`, SHA-256
+`27de5d18cb43835ced1feb5d2f3beb2a8daad68333eae743360cc75ce8996818`
+([release notes](docs/release-20261129.md)). The 22 December 2026 rebuild adds
+**Aether Repair**, switches the ISO build to the `grub-mkrescue` boot path and
+`xz` BCJ compression, and fixes the non-root `aether-repair check` and the
+healthy summary. It keeps source-built open-vm-tools userspace, the installer
+sized to the screen and the **Try or Install Aether** desktop icon.
 
-**New in the 19 December 2026 rebuild:** **Aether Repair** checks critical
-desktop files, services and boot files. The local Qwen2.5 0.5B model picks a
-repair from a fixed catalog on a root-only socket, and a rule-based safety net
-applies any repair the model misses. The ISO build script now uses the
-`grub-mkrescue` boot path and `xz` BCJ with 1 MiB squashfs blocks. The rebuilt
-ISO is `8d32463590ffe247bf53e04946e5592838f66d1c4f120342535eb73c7d689b1b`
+**Aether Repair** checks critical desktop files, services and boot files. The
+local Qwen2.5 0.5B model picks a repair from a fixed catalog on a root-only
+socket, and a rule-based safety net applies any repair the model misses
 ([automatic repair](docs/repair.md), [verification](docs/verification.md)).
 
 **Still true from earlier snapshots:** Beam and Pilot are implemented and

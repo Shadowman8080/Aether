@@ -8,8 +8,8 @@
     "iso": {
       "download_url": "https://github.com/Shadowman8080/Aether/releases/download/0.3.3-dev.20261129/aether-0.3-x86_64.iso",
       "name": "aether-0.3-x86_64.iso",
-      "sha256": "d783360d9c3e17431f7fa14473d4ea97ab541a8c80d00733b1a2a7402e64fbc7",
-      "size": 1601114112
+      "sha256": "27de5d18cb43835ced1feb5d2f3beb2a8daad68333eae743360cc75ce8996818",
+      "size": 1862727680
     }
   },
   "display_version": "0.3.3",

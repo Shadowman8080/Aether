@@ -9,12 +9,14 @@ frame really was plain.
 Most of the set was captured under VMware (see “How these were recorded”). The
 three screenshots and two videos from **29 November 2026** (`34`–`36`, `03`–`04`)
 were captured from the rebuilt package-manager ISO under QEMU/KVM, directly from
-its framebuffer, with no initrd or image modification.
+its framebuffer, with no initrd or image modification. The two screenshots from
+**22 December 2026** (`37`–`38`) were captured from the final rebuilt ISO under
+QEMU with OVMF UEFI firmware.
 
 If a screenshot here contradicts the README, the README is wrong — please open
 an issue.
 
-## Screenshots — 37 files, `screenshots/`
+## Screenshots — 39 files, `screenshots/`
 
 Captured from the running guest with VMware's guest screen-capture facility, at
 the guest's own framebuffer resolution. Most are 1280x800; a few are 1024x768
@@ -63,6 +65,8 @@ from desktop → search → AI → installer → boot → lock. There are no gap
 | `34-live-desktop.png` | Desktop | The live desktop from the rebuilt 29 November ISO |
 | `35-apt-get-version.png` | Package manager | `apt-get --version` reporting apt 3.3.3 in the live ISO |
 | `36-package-manager-chain.png` | Package manager | 456 packages, `packagekitd` 1.4.0 and Discover 6.7.4 |
+| `37-live-desktop-rebuilt.png` | Desktop | The rebuilt December live ISO at first start, with Try Aether or Install Aether |
+| `38-repair-status.png` | Repair | `aether-repair status` after the live automatic repair test |
 
 ### The 29 November live-ISO captures
 
@@ -73,6 +77,17 @@ are Konsole windows opened from the live desktop; the commands were typed with
 QEMU's monitor `sendkey` and captured with `screendump`, so no script or staged
 window is involved. The only edit is conversion from QEMU's PPM framebuffer to
 PNG.
+
+### The 22 December captures
+
+`37` and `38` were captured on 22 December 2026 from the final rebuilt
+`aether-0.3-x86_64-desktop.iso` (SHA-256
+`8d32463590ffe247bf53e04946e5592838f66d1c4f120342535eb73c7d689b1b`). Both use
+QEMU with OVMF UEFI firmware and KVM acceleration. Frames come from QEMU's
+`screendump` and are converted from PPM to PNG without other edits. `37` is the
+unmodified ISO at first start. `38` comes from the disposable repair test ISO
+built from the same payload with a test-only initrd service; the release ISO
+does not contain that service.
 
 ### No credentials in these images
 

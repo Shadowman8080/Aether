@@ -28,6 +28,13 @@ menu are the ones shipped in the image.
 Vector, the file and application browser, showing the installed application
 grid.
 
+## Live image
+
+![Aether Linux 0.3 live desktop from the rebuilt ISO](../media/screenshots/37-live-desktop-rebuilt.png)
+
+The rebuilt December live ISO at first start. The live session offers
+**Try Aether** or **Install Aether**.
+
 ## Package manager
 
 ![apt-get 3.3.3 in the live ISO](../media/screenshots/35-apt-get-version.png)
@@ -42,6 +49,15 @@ reports them itself; the screenshot is the actual Konsole window.
 PackageKit daemon and Discover report their versions. No repository is attached:
 this is a local package database and toolchain, not an update service. See the
 [package-manager documentation](package-manager.md).
+
+## Aether Repair
+
+![aether-repair status in the live session after the automatic repair test](../media/screenshots/38-repair-status.png)
+
+`aether-repair status` in the live session after the automatic repair test. A
+test-only service corrupted two files; the automatic timer ran the repair with
+the local AI planner. The test service is not in the release ISO. See
+[Automatic repair](repair.md).
 
 ## Sign-in and session
 

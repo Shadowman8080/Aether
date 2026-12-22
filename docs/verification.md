@@ -79,6 +79,9 @@ graphics, VMXNET3 networking, HDA audio. Builds ran on 16 build CPUs.
   `/opt/aether/images/aether-0.3-x86_64-desktop.iso`, 1,862,727,680 bytes,
   SHA-256 `8d32463590ffe247bf53e04946e5592838f66d1c4f120342535eb73c7d689b1b`.
   It is under the 2 GiB release file limit with 284,755,968 bytes of margin.
+  The build uses the `grub-mkrescue` boot path with one default entry and
+  direct kernel and initramfs paths for BIOS and UEFI. The squashfs uses `xz`
+  with the x86 BCJ filter and 1 MiB blocks.
 - **Live UEFI automatic repair test:** a disposable copy of the final ISO had
   a test-only initrd service injected (the release ISO does not contain it).
   The service corrupted `/etc/xdg/kscreenlockerrc` and `/usr/bin/dolphin`
@@ -90,8 +93,16 @@ graphics, VMXNET3 networking, HDA audio. Builds ran on 16 build CPUs.
   `aether-repair check --json` exited 0 with `healthy: true`;
   `aether-repair.timer` and `aether-repair-ai.socket` were active and enabled;
   LightDM was active and `plasmashell` was running. Shutdown printed
-  `AETHER_LIVE_SHUTDOWN_CLEAN` and `reboot: Power down`. The QEMU run took
-  7 min 47 s.
+  `AETHER_LIVE_SHUTDOWN_CLEAN` and `reboot: Power down`. The QEMU run on the
+  final rebuilt ISO took 9 min 57 s (597 s); its log is
+  `/opt/aether/build/repair-live-test-uefi-20261219-093638/serial.log`.
+- A second live repair selftest on 22 December 2026 used QEMU with KVM
+  acceleration and a disposable copy of the same payload and test-only initrd
+  service. It passed the same checks; its log is
+  `/opt/aether/build/shot-repair-20261222-092642/serial.log`. The gallery
+  screenshot comes from that run.
+- Screenshots of the live desktop and the repaired status are in the
+  [screenshot gallery](screenshots.md).
 - **Release ISO live regression:** `test-live-iso.py uefi` and
   `test-live-iso.py bios` both booted the unmodified release ISO to the Plasma
   desktop, opened Konsole and powered off with `AETHER_LIVE_SHUTDOWN_CLEAN`.

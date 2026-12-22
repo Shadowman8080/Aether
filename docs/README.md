@@ -27,6 +27,8 @@ x64), built 29 November 2026.
 
 ## Security, updates and recovery
 
+- [Automatic repair](repair.md): Aether checks critical files, picks a safe fix
+  with the on-device model and applies it without user input.
 - [Update and recovery implementation](../src/updates/README.md): signed metadata,
   package verification, trial systems and automatic checks.
 - [Release signing-key setup](../src/updates/LOCAL-KEY-SETUP.md): operator procedures

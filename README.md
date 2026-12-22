@@ -16,6 +16,14 @@ source-built open-vm-tools userspace, so VMware can set the guest resolution to
 match the VM window. It also keeps the installer sized to the screen and the
 **Try or Install Aether** desktop icon from 12 December.
 
+**New in the 19 December 2026 rebuild:** **Aether Repair** checks critical
+desktop files, services and boot files. The local Qwen2.5 0.5B model picks a
+repair from a fixed catalog on a root-only socket, and a rule-based safety net
+applies any repair the model misses. The ISO build script now uses the
+`grub-mkrescue` boot path and `xz` BCJ with 1 MiB squashfs blocks. The rebuilt
+ISO is `8d32463590ffe247bf53e04946e5592838f66d1c4f120342535eb73c7d689b1b`
+([automatic repair](docs/repair.md), [verification](docs/verification.md)).
+
 **Still true from earlier snapshots:** Beam and Pilot are implemented and
 unit-tested in source, but no published image contains them; public OS update
 trust remains unconfigured, and Aether is a work in progress.
@@ -136,6 +144,22 @@ inline calculation. **Vector** is Aether's own applications-and-files browser.
   <img src="media/screenshots/20-installer-complete.png" width="420" alt="Aether installer completion">
 </p>
 
+## Automatic repair
+
+Aether Repair checks a fixed list of critical desktop files, services and boot
+files. If something is damaged, it asks the local **Qwen2.5 0.5B Instruct**
+model to choose a repair from a small catalog, checks the answer, and applies
+it automatically. If the model is missing or wrong, a rule-based plan applies
+the same safe repairs. The model gets no shell and no network socket.
+
+<p align="center">
+  <img src="media/screenshots/38-repair-status.png" width="880" alt="aether-repair status in the live session after the automatic repair test">
+  <br><sub><code>aether-repair status</code> after the live automatic repair test:
+two corrupted files restored by the AI planner.</sub>
+</p>
+
+Details and limits: [Automatic repair](docs/repair.md).
+
 ## Aether Glass — a softer sound for your desktop
 
 Forty-two original chimes and effects for notifications, devices, power and
@@ -195,6 +219,7 @@ are unit-tested, and nothing has been compiled or booted yet.
 | **Install** | Interactive x86_64 installer: whole-disk, optional LUKS2, mandatory first-boot password change |
 | **Installs** | Beam — concurrent download and verification, one package transaction at a time, resumable |
 | **Pilot** | Allowlisted system actions that a person confirms, with a local audit log |
+| **Repair** | Aether Repair — integrity checks, a fixed repair catalog, an on-device Qwen2.5 0.5B planner and a rule-based safety net |
 
 <p align="center">
   <img src="media/screenshots/08-vector-applications.png" width="880" alt="Vector showing 23 installed Aether and KDE applications">
@@ -464,6 +489,7 @@ security, updates and developer guides.
 
 - [Getting started](docs/getting-started.md)
 - [Package manager: versions, patches and limits](docs/package-manager.md)
+- [Automatic repair](docs/repair.md)
 - [Screenshot gallery](docs/screenshots.md)
 - [Current features and verification](docs/modern-desktop-20261006.md)
 - [VMware and VirtualBox](docs/guest-integration-status.md)
@@ -480,6 +506,7 @@ src/server/     server edition: role catalog, installer, install backend
 src/nimbrel/    on-device AI client, gateway, engine wiring
 src/beam/       concurrent application installation
 src/pilot/      confirmed, logged system actions for the assistant
+src/repair/     automatic system repair and local AI planner
 src/security/   firewall, AppArmor, PAM, backups, security tooling
 src/updates/    GnuPG signing + TUF repository and client
 src/assets/     wallpapers, colour schemes, screensavers, Plymouth, layouts

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN" "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+ <action id="org.aether.repair.manage">
+  <description>Create restore points and restore Aether system files</description>
+  <message>Authenticate to create a restore point or restore system files.</message>
+  <defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>yes</allow_active></defaults>
+  <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/aether-repair</annotate>
+ </action>
+</policyconfig>

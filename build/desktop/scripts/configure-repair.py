@@ -64,10 +64,14 @@ del model_data
 # Scripts and supporting data.
 repair_script = SOURCE / 'aether_repair.py'
 gateway_script = SOURCE / 'ai_gateway.py'
-for script in (repair_script, gateway_script):
+ui_script = SOURCE / 'aether-restore-ui'
+for script in (repair_script, gateway_script, ui_script):
     ast.parse(script.read_text(encoding='utf-8'))
 install_file(repair_script, ROOT / 'usr/bin/aether-repair', 0o755)
 install_file(gateway_script, ROOT / 'opt/aether-repair/ai_gateway.py', 0o755)
+install_file(ui_script, ROOT / 'usr/bin/aether-restore-ui', 0o755)
+install_file(SOURCE / 'org.aether.Restore.desktop', ROOT / 'usr/share/applications/org.aether.Restore.desktop', 0o644)
+install_file(SOURCE / 'org.aether.repair.policy', ROOT / 'usr/share/polkit-1/actions/org.aether.repair.policy', 0o644)
 engine_dir = ROOT / 'opt/aether-repair/engine'
 if engine_dir.exists():
     shutil.rmtree(engine_dir)

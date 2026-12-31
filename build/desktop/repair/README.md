@@ -126,9 +126,18 @@ its pinned digest, the restore is refused. Files are replaced atomically.
 - `/etc/xdg/autostart/aether-repair-notify.desktop` shows a KDE passive popup
   after an automatic repair on the next desktop login (`kdialog`). The marker
   lives in the user's own state directory, so each user sees it once.
+- **Aether Restore** (`org.aether.Restore.desktop`) opens the
+  `/usr/bin/aether-restore-ui` window from the application menu. The window
+  uses `kdialog` and calls `pkexec /usr/bin/aether-repair snapshot`,
+  `pkexec /usr/bin/aether-repair restore`, or
+  `pkexec /usr/bin/aether-repair restore --point ID` after confirmation. It
+  shows the command output and never uses a shell. The polkit action
+  `org.aether.repair.manage` covers `/usr/bin/aether-repair` for an active
+  local session.
 
 ```sh
 aether-repair status            # last result and planner
+aether-restore-ui               # open the desktop window
 aether-repair check             # read-only check; exit 0 healthy, 2 issues
 aether-repair check --json
 aether-repair repair            # check, plan, repair now (root)
@@ -177,13 +186,14 @@ skip all work; manual `check` still works.
   offline Aether root and verifies the pinned model into
   `/opt/aether/build/repair-ai/`.
 - `build/desktop/scripts/configure-repair.py` (called by
-  `configure-desktop-session.py`) installs the tool, units, AI gateway, engine,
-  model, baseline and pristine store, creates the unprivileged `aether-repair`
-  user, and enables the timer and socket.
-- Offline tests: `python3 src/repair/test_repair.py` (41 tests: temporary
+  `configure-desktop-session.py`) installs the tool, desktop window, menu
+  entry, polkit policy, units, AI gateway, engine, model, baseline and
+  pristine store, creates the unprivileged `aether-repair` user, and enables
+  the timer and socket.
+- Offline tests: `python3 src/repair/test_repair.py` (46 tests: temporary
   roots, fake AI replies, restore point capture and pruning, tampered point
-  refusal, restore-point schema bounds, safety net, CLI exit codes, gateway
-  validation).
+  refusal, restore-point schema bounds, safety net, CLI exit codes, desktop
+  window commands and policy, gateway validation).
 - The repair flow is also exercised in the live ISO with a real corrupted
   file and the bundled model. See the repository verification notes for the
   exact run and limits.

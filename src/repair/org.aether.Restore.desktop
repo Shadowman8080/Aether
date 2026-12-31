@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Aether Restore
+GenericName=System Restore
+Comment=Create a restore point or restore critical system files with the local AI planner
+Exec=/usr/bin/aether-restore-ui
+Icon=aether-logo
+Terminal=false
+Categories=System;Utility;
+Keywords=restore;repair;recovery;snapshot;backup;ai;
+StartupNotify=false

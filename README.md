@@ -150,7 +150,9 @@ Aether Repair checks a fixed list of critical desktop files, services and boot
 files. If something is damaged, it asks the local **Qwen2.5 0.5B Instruct**
 model to choose a repair from a small catalog, checks the answer, and applies
 it automatically. If the model is missing or wrong, a rule-based plan applies
-the same safe repairs. The model gets no shell and no network socket.
+the same safe repairs. The model gets no shell and no network socket. The **Aether Restore** desktop
+app (not yet in a published ISO) creates restore points and restores them with
+the same local AI planner or a chosen point.
 
 <p align="center">
   <img src="media/screenshots/38-repair-status.png" width="880" alt="aether-repair status in the live session after the automatic repair test">

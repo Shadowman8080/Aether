@@ -148,6 +148,28 @@ graphics, VMXNET3 networking, HDA audio. Builds ran on 16 build CPUs.
   89 s from start to exit. Log:
   `/opt/aether/build/restore-live-test/run-kvm/serial.log`; status:
   `/opt/aether/build/restore-live-test/run-kvm/status`.
+- **Aether Restore desktop app live test (31 December 2026 local ISO, UEFI,
+  QEMU/KVM):** a new local ISO (1,862,735,872 bytes, SHA-256
+  `d4b885a5e9081d50200750bf73104cde7caa841d5804206b6b937f86eea77b0e`, not
+  published yet) includes `/usr/bin/aether-restore-ui`, the
+  `org.aether.Restore.desktop` menu entry and the `org.aether.repair.manage`
+  polkit action. In a disposable copy with a test-only initrd helper (not in
+  the ISO), the live desktop opened **Aether Restore** from KRunner. The app
+  asked for confirmation and created a manual restore point with 44 files
+  (`20261231T095245053037-a384b3a6`, `healthy: true`). The helper then
+  corrupted `/etc/xdg/kscreenlockerrc` and `/usr/bin/dolphin`;
+  `aether-repair check --offline --json` exited 2. The app's **Restore with
+  the local AI planner** action ran `pkexec /usr/bin/aether-repair restore`.
+  The result was `outcome: restored`, `planner: ai`, `ai.used: true`. The
+  helper verified that both files matched baseline size, SHA-256 and mode and
+  that the final offline check exited 0 with `healthy: true`; shutdown printed
+  `AETHER_LIVE_SHUTDOWN_CLEAN` and `reboot: Power down`. The QEMU run took
+  155 s. Log: `/opt/aether/build/restore-ui-live-test/run-kvm/serial.log`;
+  status: `/opt/aether/build/restore-ui-live-test/run-kvm/status`. The
+  saved-point menu action was covered by offline tests only.
+- `test-live-iso.py uefi` passed on the unmodified new local ISO: boot to the
+  desktop and clean power off. Status:
+  `/opt/aether/build/live-test-uefi-20261231-025520/status`.
 - Screenshots of the live desktop and the repaired status are in the
   [screenshot gallery](screenshots.md).
 - **Release ISO live regression:** `test-live-iso.py uefi` and
@@ -169,7 +191,8 @@ graphics, VMXNET3 networking, HDA audio. Builds ran on 16 build CPUs.
   points on live media affect only the disposable overlay session. Restore
   points cover only the critical file set; they do not remove installed
   applications, change the package database or touch user home files. The
-  31 December rebuild was not tested for BIOS boot.
+  31 December rebuild and the local restore-app rebuild were not tested for
+  BIOS boot.
 
 **Aether Server (off-line checks only — nothing built or booted)**
 

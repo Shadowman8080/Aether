@@ -88,6 +88,7 @@ aether-repair repair            # check, plan, repair now (root)
 aether-repair repair --no-ai    # rule-based only
 aether-repair repair --dry-run  # show the plan, change nothing
 aether-repair snapshot          # create a restore point (root)
+aether-restore-ui              # open the desktop window
 aether-repair restore --list    # list restore points
 aether-repair restore           # plan with local AI and restore (root)
 aether-repair restore --point ID  # restore to one named point (root)
@@ -99,6 +100,24 @@ aether-repair restore --dry-run   # show the plan, change nothing
 `/var/lib/aether/repair/last-run.json`. After an automatic repair, a desktop
 notice is shown at the next login. To turn automatic repair off, create
 `/etc/aether-repair-disabled`.
+
+## Desktop app
+
+Open **Aether Restore** from the application menu or search for "restore".
+The window uses `kdialog` and asks for confirmation before each change. The
+local AI planner and all checks stay in the `aether-repair` command.
+
+- **Create a restore point now** runs `aether-repair snapshot`.
+- **Restore with the local AI planner** runs `aether-repair restore`. The
+  local model chooses a verified restore point, and a safety point is saved
+  before any change.
+- **Restore a saved restore point** lists the saved points, asks for one, and
+  runs `aether-repair restore --point ID`.
+- **View restore points** shows the saved points.
+
+The app runs those fixed commands as administrator through `pkexec` with the
+polkit action `org.aether.repair.manage`. It does not use a shell. The app is
+not yet in a published ISO.
 
 ## Screenshot
 

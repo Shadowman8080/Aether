@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Offline tests for Aether Repair. They use temporary roots and a fake AI planner."""
 import contextlib
+import importlib.machinery
+import importlib.util
 import io
 import json
 import os
@@ -11,12 +13,17 @@ import sys
 import tempfile
 import time
 import unittest
+import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import aether_repair as repair  # noqa: E402
 import ai_gateway  # noqa: E402
+_ui_loader = importlib.machinery.SourceFileLoader(
+    'aether_restore_ui', str(Path(__file__).resolve().parent / 'aether-restore-ui'))
+restore_ui = importlib.util.module_from_spec(importlib.util.spec_from_loader(_ui_loader.name, _ui_loader))
+_ui_loader.exec_module(restore_ui)
 
 VALID_CONF = ('[LightDM]\ngreeter-user=lightdm\n[Seat:*]\n'
               'greeter-session=aether\nsession-wrapper=/usr/bin/aether-session\n')
@@ -772,6 +779,127 @@ class RestoreTests(unittest.TestCase):
             result = json.loads(output.getvalue())
         self.assertEqual(result['outcome'], 'restored')
         self.assertEqual((self.root / 'etc/xdg/krunnerrc').read_text(), '[General]\nFreeFloating=true\n')
+
+
+class RestoreUITests(unittest.TestCase):
+    POINT = {'id': '20261231T091012752511-74cd16b9', 'created': '2026-12-31T09:10:12Z',
+             'reason': 'manual', 'healthy': True, 'files': 4, 'stored': 0}
+
+    def test_ui_assets_match_the_repair_commands(self):
+        folder = Path(repair.__file__).resolve().parent
+        desktop = (folder / 'org.aether.Restore.desktop').read_text(encoding='utf-8')
+        self.assertIn('Name=Aether Restore', desktop)
+        self.assertIn('Exec=/usr/bin/aether-restore-ui', desktop)
+        self.assertIn('Terminal=false', desktop)
+        policy = ElementTree.fromstring((folder / 'org.aether.repair.policy').read_text(encoding='utf-8'))
+        action = policy.find('action')
+        self.assertEqual(action.get('id'), 'org.aether.repair.manage')
+        self.assertEqual(action.find('defaults/allow_active').text, 'yes')
+        annotation = action.find('annotate')
+        self.assertEqual(annotation.get('key'), 'org.freedesktop.policykit.exec.path')
+        self.assertEqual(annotation.text, '/usr/bin/aether-repair')
+        source = (folder / 'aether-restore-ui').read_text(encoding='utf-8')
+        compile(source, str(folder / 'aether-restore-ui'), 'exec')
+
+    def test_ui_create_confirms_and_runs_snapshot(self):
+        calls = []
+        dialogs = []
+        shown = []
+
+        def fake_run(argv, timeout):
+            calls.append((argv, timeout))
+            return Result(0, 'Restore point 20261231T091012752511-74cd16b9 created: 4 files, 0 stored copies, 0 bytes.\n')
+
+        def fake_kdialog(*args):
+            dialogs.append(args)
+            if '--textbox' in args:
+                shown.append(Path(args[args.index('--textbox') + 1]).read_text(encoding='utf-8'))
+            return Result(0)
+
+        with mock.patch.object(restore_ui, 'kdialog', side_effect=fake_kdialog), \
+                mock.patch.object(restore_ui, 'run', side_effect=fake_run):
+            restore_ui.create_point()
+        self.assertEqual([item[0] for item in calls],
+                         [[restore_ui.PKEXEC, restore_ui.REPAIR, 'snapshot']])
+        self.assertTrue(any('Create a restore point now?' in item for item in dialogs[0]))
+        self.assertIn('Restore point 20261231T091012752511-74cd16b9 created', shown[0])
+
+    def test_ui_ai_restore_requires_confirmation_and_uses_restore(self):
+        with mock.patch.object(restore_ui, 'kdialog', return_value=Result(1)), \
+                mock.patch.object(restore_ui, 'run') as runner:
+            restore_ui.restore_with_ai()
+        runner.assert_not_called()
+
+        calls = []
+        dialogs = []
+        shown = []
+
+        def fake_run(argv, timeout):
+            calls.append(argv)
+            return Result(0, 'Aether restored system files from a verified restore point.\n')
+
+        def fake_kdialog(*args):
+            dialogs.append(args)
+            if '--textbox' in args:
+                shown.append(Path(args[args.index('--textbox') + 1]).read_text(encoding='utf-8'))
+            return Result(0)
+
+        with mock.patch.object(restore_ui, 'kdialog', side_effect=fake_kdialog), \
+                mock.patch.object(restore_ui, 'run', side_effect=fake_run):
+            restore_ui.restore_with_ai()
+        self.assertEqual(calls, [[restore_ui.PKEXEC, restore_ui.REPAIR, 'restore']])
+        self.assertIn('local AI planner', dialogs[0][-1])
+        self.assertIn('Aether restored system files', shown[0])
+
+    def test_ui_saved_point_lists_selects_and_restores(self):
+        calls = []
+        dialogs = []
+        shown = []
+
+        def fake_run(argv, timeout):
+            calls.append(argv)
+            if argv == [restore_ui.REPAIR, 'restore', '--list', '--json']:
+                return Result(0, json.dumps([self.POINT]))
+            return Result(0, 'Aether restored system files from a verified restore point.\n')
+
+        def fake_kdialog(*args):
+            dialogs.append(args)
+            if '--menu' in args:
+                return Result(0, self.POINT['id'] + '\n')
+            if '--textbox' in args:
+                shown.append(Path(args[args.index('--textbox') + 1]).read_text(encoding='utf-8'))
+            return Result(0)
+
+        with mock.patch.object(restore_ui, 'kdialog', side_effect=fake_kdialog), \
+                mock.patch.object(restore_ui, 'run', side_effect=fake_run):
+            restore_ui.restore_saved_point()
+        self.assertEqual(calls[0], [restore_ui.REPAIR, 'restore', '--list', '--json'])
+        self.assertEqual(calls[1], [restore_ui.PKEXEC, restore_ui.REPAIR, 'restore',
+                                    '--point', self.POINT['id']])
+        menu = next(item for item in dialogs if '--menu' in item)
+        self.assertIn('2026-12-31 09:10:12 UTC - manual - healthy', menu)
+        confirmation = next(item for item in dialogs if '--warningyesno' in item)
+        self.assertIn(self.POINT['id'], confirmation[-1])
+        self.assertIn('A safety restore point is saved first.', confirmation[-1])
+        self.assertIn('Aether restored system files', shown[0])
+
+    def test_ui_filters_points_and_reports_errors(self):
+        with mock.patch.object(restore_ui, 'run',
+                               return_value=Result(0, json.dumps([{'id': 'bad'}, self.POINT, 'junk']))):
+            points, error = restore_ui.load_points()
+        self.assertIsNone(error)
+        self.assertEqual([item['id'] for item in points], [self.POINT['id']])
+
+        errors = []
+        with mock.patch.object(restore_ui, 'run', return_value=Result(0, '[]')), \
+                mock.patch.object(restore_ui, 'complain', side_effect=errors.append):
+            restore_ui.restore_saved_point()
+        self.assertIn('No restore points are recorded', errors[0])
+
+        errors = []
+        with mock.patch.object(restore_ui, 'complain', side_effect=errors.append):
+            self.assertIsNone(restore_ui.finish(Result(1, '', 'Not authorized')))
+        self.assertIn('Not authorized', errors[0])
 
 
 class GatewayTests(unittest.TestCase):

@@ -1,0 +1,222 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Aether Restore desktop front end.
+
+The aether-repair command owns checks, validation, restore points and the local
+AI planner. This window only asks what to do, confirms the action, runs the
+fixed command through pkexec, and shows the result.
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+
+KD = '/usr/bin/kdialog'
+REPAIR = '/usr/bin/aether-repair'
+PKEXEC = '/usr/bin/pkexec'
+POINT_ID = re.compile(r'[0-9]{8}T[0-9]{12}-[0-9a-f]{8}\Z')
+LIST_TIMEOUT = 60
+SNAPSHOT_TIMEOUT = 300
+RESTORE_TIMEOUT = 900
+MAX_MENU_POINTS = 20
+
+
+def kdialog(*args):
+    return subprocess.run([KD, *args], capture_output=True, text=True)
+
+
+def run(argv, timeout):
+    try:
+        return subprocess.run(argv, capture_output=True, text=True, timeout=timeout, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+
+
+def show(title, text, width=760, height=460):
+    fd, path = tempfile.mkstemp(prefix='aether-restore-', suffix='.txt')
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8') as handle:
+            handle.write(text)
+        kdialog('--title', title, '--textbox', path, str(width), str(height))
+    finally:
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+
+
+def complain(message):
+    kdialog('--title', 'Aether Restore', '--error', message)
+
+
+def confirm(title, text, warning=False):
+    return kdialog('--geometry', '760x460', '--title', title,
+                   '--warningyesno' if warning else '--yesno', text).returncode == 0
+
+
+def admin_command(*args):
+    return [PKEXEC, REPAIR, *args]
+
+
+def result_text(result):
+    if result is None:
+        return 'The command could not be started.'
+    parts = [(result.stdout or '').strip(), (result.stderr or '').strip()]
+    return '\n\n'.join(part for part in parts if part)
+
+
+def finish(result):
+    text = result_text(result)
+    if result is None or result.returncode != 0:
+        if not text:
+            text = 'The action failed with exit code %s.' % (result.returncode if result else '?')
+        complain(text)
+        return None
+    show('Aether Restore result', text or 'The action completed.')
+    return result
+
+
+def format_time(value):
+    if isinstance(value, str) and len(value) >= 20 and value.endswith('Z'):
+        return value[:10] + ' ' + value[11:19] + ' UTC'
+    return str(value or 'unknown time')
+
+
+def point_label(point):
+    state = 'healthy' if point.get('healthy') is True else 'unhealthy'
+    reason = point.get('reason') or 'unknown'
+    return '%s - %s - %s' % (format_time(point.get('created')), reason, state)
+
+
+def points_text(points):
+    if not points:
+        return 'No restore points are recorded.'
+    blocks = []
+    for point in points:
+        blocks.append('%s\n  ID: %s\n  Files: %s, stored copies: %s' % (
+            point_label(point), point['id'], point.get('files', '?'), point.get('stored', '?')))
+    return '\n\n'.join(blocks)
+
+
+def load_points():
+    result = run([REPAIR, 'restore', '--list', '--json'], LIST_TIMEOUT)
+    if result is None:
+        return None, 'Aether Repair could not be started.'
+    if result.returncode != 0:
+        return None, result_text(result) or 'Aether Repair could not list restore points.'
+    try:
+        value = json.loads(result.stdout)
+    except ValueError:
+        return None, 'Aether Repair returned an invalid restore point list.'
+    if not isinstance(value, list):
+        return None, 'Aether Repair returned an invalid restore point list.'
+    points = []
+    for item in value:
+        if not isinstance(item, dict):
+            continue
+        point_id = item.get('id')
+        if isinstance(point_id, str) and POINT_ID.fullmatch(point_id):
+            points.append(item)
+    return points, None
+
+
+def create_point():
+    if not confirm('Create a restore point',
+                   'Create a restore point now?\n\n'
+                   'Aether Repair will save the current state of the critical system files. '
+                   'You can return to this state later.\n\n'
+                   'On live media, restore points last only for the current session.\n\n'
+                   'This does not change any files.'):
+        return
+    finish(run(admin_command('snapshot'), SNAPSHOT_TIMEOUT))
+
+
+def restore_with_ai():
+    if not confirm('Restore with the local AI planner',
+                   'Restore critical system files with the local AI planner?\n\n'
+                   'Aether Repair checks the system first. If critical files are damaged, '
+                   'the local Qwen2.5 0.5B model chooses a verified restore point. A '
+                   'rule-based plan runs if the model cannot answer. A safety restore point '
+                   'is saved before any change.\n\n'
+                   'Only critical system files are changed. Applications, packages and '
+                   'user files are not changed.', warning=True):
+        return
+    finish(run(admin_command('restore'), RESTORE_TIMEOUT))
+
+
+def restore_saved_point():
+    points, error = load_points()
+    if error:
+        complain(error)
+        return
+    if not points:
+        complain('No restore points are recorded. Create one first.')
+        return
+    items = []
+    for point in points[:MAX_MENU_POINTS]:
+        items.extend([point['id'], point_label(point)])
+    choice = kdialog('--geometry', '760x460', '--title', 'Restore a saved point', '--menu',
+                     'Choose a restore point. A safety point is saved before the restore.',
+                     *items)
+    if choice.returncode != 0:
+        return
+    point_id = choice.stdout.strip()
+    point = next((item for item in points if item['id'] == point_id), None)
+    if point is None or not POINT_ID.fullmatch(point_id):
+        complain('That restore point is not available.')
+        return
+    state = 'healthy' if point.get('healthy') is True else 'unhealthy'
+    if not confirm('Restore a saved point',
+                   'Restore critical system files from this restore point?\n\n'
+                   'Point: %s\nCreated: %s\nReason: %s\nHealth: %s\n\n'
+                   'A safety restore point is saved first. Only critical system files are '
+                   'changed. Applications, packages and user files are not changed.' % (
+                       point['id'], format_time(point.get('created')),
+                       point.get('reason') or 'unknown', state), warning=True):
+        return
+    finish(run(admin_command('restore', '--point', point_id), RESTORE_TIMEOUT))
+
+
+def view_points():
+    points, error = load_points()
+    if error:
+        complain(error)
+        return
+    show('Restore points', points_text(points))
+
+
+def main():
+    if not os.access(KD, os.X_OK):
+        print('kdialog is required for the Aether Restore window.', file=sys.stderr)
+        return 1
+    if not os.access(REPAIR, os.X_OK):
+        print('aether-repair is not installed.', file=sys.stderr)
+        return 1
+    if not os.access(PKEXEC, os.X_OK):
+        print('pkexec is required for administrator actions.', file=sys.stderr)
+        return 1
+    while True:
+        menu = kdialog('--title', 'Aether Restore', '--menu',
+                       'Create a restore point, or restore critical system files with the local AI planner.',
+                       'create', 'Create a restore point now',
+                       'restore-ai', 'Restore with the local AI planner',
+                       'restore-point', 'Restore a saved restore point',
+                       'list', 'View restore points')
+        if menu.returncode != 0:
+            return 0
+        choice = menu.stdout.strip()
+        if choice == 'create':
+            create_point()
+        elif choice == 'restore-ai':
+            restore_with_ai()
+        elif choice == 'restore-point':
+            restore_saved_point()
+        elif choice == 'list':
+            view_points()
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

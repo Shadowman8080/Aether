@@ -9,6 +9,37 @@ Newest changes come first. Release assets and old notes are on the
 for the current image is in the [0.3.3 release record](docs/release-20261129.md)
 and the [verification record](docs/verification.md).
 
+## 2026-12-31 — Aether Restore desktop app (built; not published)
+
+- Added **Aether Restore**, a simple desktop window (`aether-restore-ui`) and
+  application menu entry (`org.aether.Restore.desktop`). It calls the existing
+  `aether-repair snapshot`, `aether-repair restore`, and `aether-repair restore
+  --point ID` commands through `pkexec`. The local AI planner and all checks
+  stay in `aether-repair`. The window asks for confirmation before each change,
+  shows the command output, and does not use a shell.
+- Added polkit action `org.aether.repair.manage` for `/usr/bin/aether-repair`
+  (active local session) and installed the app, menu entry and policy in
+  `build/desktop/scripts/configure-repair.py`.
+- Added five UI tests; the repair suite now has 46 offline tests. Updated
+  `README.md`, `docs/repair.md` and `src/repair/README.md`.
+- Built a new local ISO with the app: 1,862,735,872 bytes, SHA-256
+  `d4b885a5e9081d50200750bf73104cde7caa841d5804206b6b937f86eea77b0e`, with
+  embedded squashfs SHA-256
+  `55c6c777294ddf6e8e266e878b46dd5753713a6e6455f28c06a41e76082651a2`. The ISO
+  is not uploaded to the release.
+- **Live desktop test (UEFI, QEMU/KVM):** on a disposable copy of the new ISO
+  with a test-only initrd helper, the app was opened from KRunner on the live
+  desktop. It created a manual restore point with 44 files. The helper then
+  corrupted `/etc/xdg/kscreenlockerrc` and `/usr/bin/dolphin`. The app ran
+  **Restore with the local AI planner** through `pkexec`; the result was
+  `outcome: restored`, `planner: ai`, `ai_used: true`. Both files matched the
+  baseline, the final check was healthy, and shutdown was clean. The test took
+  155 s. Log: `/opt/aether/build/restore-ui-live-test/run-kvm/serial.log`.
+  The test helper is not in the ISO.
+- `build/desktop/scripts/test-live-iso.py uefi` passed on the unmodified new
+  local ISO: boot to the desktop and clean power off. Status:
+  `/opt/aether/build/live-test-uefi-20261231-025520/status`.
+
 ## 2026-12-31 — Rebuild of `0.3.3-dev.20261129` (published)
 
 This rebuild replaces the 22 December ISO on the existing

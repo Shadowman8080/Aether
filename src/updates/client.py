@@ -39,7 +39,8 @@ class AetherUpdateClient:
         # Never obtain first trust from the same server being authenticated.
         self.updater = Updater(str(metadata), base_url.rstrip("/") + "/metadata/",
             target_dir=str(self.downloads), target_base_url=base_url.rstrip("/") + "/targets/",
-            fetcher=fetcher, bootstrap=pinned_root, config=UpdaterConfig())
+            fetcher=fetcher, bootstrap=pinned_root,
+            config=UpdaterConfig(app_user_agent="Aether-Updates/1.0"))
         self.refreshed = False
 
     def refresh(self):

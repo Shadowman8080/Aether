@@ -1,11 +1,13 @@
 # Aether signed-package foundation
 
-Status: the verifier and installed updater are prepared in the development build.
-Public OS updates remain disabled pending operator-provisioned release trust.
-No production release keys have been created. See [local key setup](LOCAL-KEY-SETUP.md).
-The 0.3.2 recovery path passed trial/fallback/health boot checks and failed or
-interrupted installation tests. See the [development record](../../docs/modern-desktop-20261006.md)
-for test scope and remaining limitations, including the still-required base image migration.
+Status: the update client and build integration are configured for the
+development update server at `https://updates.aetherlinux.org/aether`
+(channel `development`). The server uses a development TUF root and OpenPGP
+package-signing key; no production release keys have been created. See
+[local key setup](LOCAL-KEY-SETUP.md) and
+[the development trust notes](../../build/desktop/updates/README.md).
+The published desktop ISO still needs an image rebuild with the migrated
+package root and updater package before it can use the repository.
 
 ## What exists
 
@@ -28,6 +30,9 @@ for test scope and remaining limitations, including the still-required base imag
   across restarts. It does not install or restart anything.
 - `r2_fetcher.py`: private R2 transport using a separately supplied S3 client.
   Requests are restricted to one repository prefix. No credential is bundled.
+- `publish.py`: publisher-only S3 SigV4 uploader for the public R2 repository
+  prefix and signed timestamp refreshes. It never deletes objects and stops on
+  conflicting versions. R2 credentials stay outside the repository and images.
 - `test_updates.py` and `verify.py`: regressions covering real GnuPG signatures,
   end-to-end signed-package staging through TUF, expired/unsigned/tampered
   metadata, rollback, mixed repository versions, root quorum, wrong trust,
@@ -187,9 +192,26 @@ required by this release command. PEM loading is an initial signer integration;
 hardware-backed signing needs a separate tested adapter before being claimed.
 
 Publish immutable targets and numbered root/targets/snapshot metadata first.
-Publish `timestamp.json` last. The publisher still needs serialized version
-allocation, interrupted-publication tests and authenticated R2 readback gates;
-this implementation does not yet automate publication.
+Publish `timestamp.json` last. `publish.py` performs this order, refuses to
+replace conflicting objects, skips identical versions idempotently, and reads
+back the uploaded timestamp:
+
+```text
+python publish.py publish --release-dir /staging/release-1 \
+  --credentials /protected/r2-credentials.json --prefix aether
+
+python publish.py refresh-timestamp --release-dir /staging/release-1 \
+  --root /protected/trusted-root.json \
+  --signer-directory /protected/online-signers \
+  --credentials /protected/r2-credentials.json \
+  --prefix aether --output /staging/timestamp-2.json
+```
+
+The development repository is published under the `aether/` prefix of the
+`aether-updates` bucket at `https://updates.aetherlinux.org/aether`. The
+legacy `development/` objects are left untouched. Refresh the one-day
+`timestamp.json` before expiry; a scheduler still needs to be configured for
+the deployment host.
 
 ## Key custody and release gates still required
 
@@ -211,7 +233,9 @@ this implementation does not yet automate publication.
 7. Test native dpkg/apt install/upgrade/removal and recovery from interrupted kernel,
    initramfs and desktop updates on an isolated disk before user-disk deployment.
 8. Preserve the requested policy: check automatically, ask before installation,
-   no automatic restart. This policy is recorded; no timer is enabled yet.
+   no automatic restart. The update package installs and enables
+   `aether-update-check.timer` on an update-capable root; a desktop health unit
+   commits a successful trial boot.
 
 The listed architecture identifiers are validation rules, not evidence that all
 architectures have been built or tested. x64 and x86_64 are the same architecture.

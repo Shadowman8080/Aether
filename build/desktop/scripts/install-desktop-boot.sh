@@ -31,6 +31,11 @@ if [ -d "$base/build/repair-ai" ]; then
     mount --bind "$base/build/repair-ai" "$root/run/repair-ai"
     mount -o remount,bind,ro "$root/run/repair-ai"
 fi
+if [ -d "$base/build/updates-vendor" ]; then
+    mkdir -p "$root/run/updates-vendor"
+    mount --bind "$base/build/updates-vendor" "$root/run/updates-vendor"
+    mount -o remount,bind,ro "$root/run/updates-vendor"
+fi
 mount --bind "$base/desktop" "$root/recipes"
 mount -o remount,bind,ro "$root/recipes"
 # Common assets first: the session configuration enables units that the assets

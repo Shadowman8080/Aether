@@ -111,9 +111,10 @@ records**, **374,499 md5sum entries**, covering **158,025 of 177,515** real
 files. `dpkg -l`, `dpkg --audit` and `dpkg -V` are clean, `dpkg -S` resolves
 paths, and `apt-cache stats` reads all 422 as normal packages. The unowned
 remainder is man/doc/perl/python/grub files whose packages left no file list.
-That database is historical. The current 0.3.3 `apt-root` has **456 packages**
-installed from real per-component `.deb` payloads, not from this synthetic
-writer; see [the package-manager documentation](../../docs/package-manager.md).
+That database is historical. The current 0.3.3 `apt-root` has **457 packages**
+(456 base components plus `aether-updates 0.3.3-2aether1`) installed from real
+per-component `.deb` payloads, not from this synthetic writer; see
+[the package-manager documentation](../../docs/package-manager.md).
 
 The legacy database is explicitly synthetic: `Section: aether-synthetic`, a
 generated `Maintainer`, and one package per built component. It exists so the
@@ -146,11 +147,13 @@ supported.
 an offline root, and applies a backed-up metadata migration only if every
 critical file is covered and every dependency resolves. `bootstrap_packages.py`
 derives real payloads from the shipped root and the surviving install records;
-the current 0.3.3 root has **456 packages**, `dpkg --audit` is clean, and
+the current 0.3.3 root has **457 packages**, `dpkg --audit` is clean, and
 `package_migration.py check` passes with manifest digest
-`c41de58252476cca7e34bb32d88c66b1666548eab24cc84f6fd8f0686b17ace4`. The 0.3.3
-ISO was rebuilt from that root and boots it. The old synthetic database is
-historical; it is not an update source.
+`ee7d896a2967e346812bb47880a86f999d2f31486844c4bc17293313fc3a2dbe`
+(`/home/don/aether-recover/ownership-manifest-updates.json`). The currently
+published 0.3.3 ISO predates this root and does not include the updater or the
+new package; a new image must be built from the updated root. The old synthetic
+database is historical; it is not an update source.
 
 Both image builders require `AETHER_OWNERSHIP_MANIFEST` and run
 `package_migration.py check` before repacking. This is a deliberate hard stop:

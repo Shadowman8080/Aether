@@ -5,6 +5,15 @@ Plasma Discover are compiled from pinned upstream sources and installed into the
 same `apt-root` that becomes the live image. The 456-package database is
 written by dpkg itself, not by a script that imitates one.
 
+> **Update (31 December 2026):** the current `apt-root` now has **457 packages**
+> (the 456 base packages plus `aether-updates 0.3.3-2aether1`) and verifies the
+> signed development repository at `https://updates.aetherlinux.org/aether`.
+> See [`build/AETHER-UPDATE-POLICY.md`](../build/AETHER-UPDATE-POLICY.md) and
+> [`build/desktop/updates/README.md`](../build/desktop/updates/README.md). The
+> verification section below records the earlier 456-package base check; the
+> currently published ISO must be rebuilt from the updated root before it can
+> use the updater.
+
 This page records what was built, how, what was verified, and what remains
 unfinished. It is deliberately narrower than the rest of Aether's documentation:
 it describes the package-manager chain only.
@@ -103,11 +112,13 @@ The chain is installed as twelve real `.deb` packages
 files the builds installed. dpkg recorded them, so every chain file has an
 owner and the migration gate passes.
 
-That is a statement about **ownership**, not about **updates**. Aether still
-attaches no repository and does not offer package upgrades. The update policy
-is unchanged: check automatically, ask before installing, never restart on its
-own. The package manager exists so the system can reason about its own files and
-install local `.deb` files it has verified.
+That is a statement about **ownership**, not about **updates**. Aether attaches
+no Arch or Ubuntu binary distribution repository. Signed Aether package updates
+are checked through the separate TUF repository described in
+[`build/AETHER-UPDATE-POLICY.md`](../build/AETHER-UPDATE-POLICY.md) with
+explicit install approval and a trial boot; automatic installation and restart
+remain disabled. The package manager still exists so the system can reason about
+its own files and install local `.deb` files it has verified.
 
 ## Known limits
 

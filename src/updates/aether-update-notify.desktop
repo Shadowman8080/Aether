@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Aether update notifications
+Exec=/usr/libexec/aether-update-notify
+NoDisplay=true
+X-KDE-autostart-phase=2

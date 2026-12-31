@@ -148,6 +148,8 @@ subprocess.run(['python3', '/recipes/scripts/configure-vmware-desktop.py'], chec
 subprocess.run(['python3', '/recipes/scripts/configure-login-options.py'], check=True)
 if Path('/recipes/scripts/configure-repair.py').is_file():
     subprocess.run(['python3', '/recipes/scripts/configure-repair.py'], check=True)
+if Path('/recipes/scripts/configure-updates.py').is_file():
+    subprocess.run(['python3', '/recipes/scripts/configure-updates.py'], check=True)
 print('Offline session configured. Login, lock, networking and sound require boot tests.')
 
 # Preserve installed Aether security defaults on subsequent desktop rebuilds.

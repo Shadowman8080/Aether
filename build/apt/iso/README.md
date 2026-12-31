@@ -15,7 +15,7 @@ Built on the 0.3 tree (`BASE=/opt/aether`):
 
 | ISO | Bytes | Notes |
 | --- | --- | --- |
-| `aether-0.3-x86_64.iso` | 1,862,735,872 | published asset: desktop + package manager + Aether Repair + system restore + open-vm-tools userspace, rebuilt 2026-12-31 by `../../desktop/scripts/build-desktop-iso.sh` |
+| `aether-0.3-x86_64.iso` | 1,862,735,872 | published asset: desktop + package manager + Aether Repair + system restore + Aether Restore desktop app + open-vm-tools userspace, rebuilt 2026-12-31 by `../../desktop/scripts/build-desktop-iso.sh` |
 | `aether-0.3-x86_64-unified.iso` | 1,987,491,840 | desktop + Nimbrel AI + Vector + package manager |
 
 The unified image is deliberately under GitHub Releases' 2 GiB per-asset cap
@@ -24,7 +24,7 @@ The unified image is deliberately under GitHub Releases' 2 GiB per-asset cap
 `aether-0.3-x86_64.iso`:
 
 ```
-sha256 5cd811b9c0ff9549fa501cdfca62b2abbae9f9782a7973a32d0b5b4fcd2fdbab
+sha256 d4b885a5e9081d50200750bf73104cde7caa841d5804206b6b937f86eea77b0e
 ```
 
 `aether-0.3-x86_64-unified.iso`:

@@ -9,9 +9,20 @@ Newest changes come first. Release assets and old notes are on the
 for the current image is in the [0.3.3 release record](docs/release-20261129.md)
 and the [verification record](docs/verification.md).
 
-## 2026-12-31 — Aether Restore desktop app (built; not published)
+## 2026-12-31 — Rebuild of `0.3.3-dev.20261129` with Aether Restore desktop app (published)
 
-- Added **Aether Restore**, a simple desktop window (`aether-restore-ui`) and
+This rebuild replaces the earlier 31 December ISO on the existing
+`0.3.3-dev.20261129` release.
+
+Published assets:
+
+- `aether-0.3-x86_64.iso` — 1,862,735,872 bytes, SHA-256
+  `d4b885a5e9081d50200750bf73104cde7caa841d5804206b6b937f86eea77b0e`
+- `SHA256SUMS` — checksums for the ISO
+
+Added:
+
+- **Aether Restore**, a simple desktop window (`aether-restore-ui`) and
   application menu entry (`org.aether.Restore.desktop`). It calls the existing
   `aether-repair snapshot`, `aether-repair restore`, and `aether-repair restore
   --point ID` commands through `pkexec`. The local AI planner and all checks
@@ -19,14 +30,23 @@ and the [verification record](docs/verification.md).
   shows the command output, and does not use a shell.
 - Added polkit action `org.aether.repair.manage` for `/usr/bin/aether-repair`
   (active local session) and installed the app, menu entry and policy in
-  `build/desktop/scripts/configure-repair.py`.
+  `build/desktop/scripts/configure-repair.py`. (`4e06cb0`)
 - Added five UI tests; the repair suite now has 46 offline tests. Updated
-  `README.md`, `docs/repair.md` and `src/repair/README.md`.
-- Built a new local ISO with the app: 1,862,735,872 bytes, SHA-256
-  `d4b885a5e9081d50200750bf73104cde7caa841d5804206b6b937f86eea77b0e`, with
-  embedded squashfs SHA-256
-  `55c6c777294ddf6e8e266e878b46dd5753713a6e6455f28c06a41e76082651a2`. The ISO
-  is not uploaded to the release.
+  `README.md`, `docs/repair.md` and `src/repair/README.md`. (`4e06cb0`)
+
+Changed:
+
+- The published ISO is 1,862,735,872 bytes. That is 284,747,776 bytes under the
+  2 GiB release file limit. Its embedded squashfs SHA-256 is
+  `55c6c777294ddf6e8e266e878b46dd5753713a6e6455f28c06a41e76082651a2`.
+- `/usr/bin/aether-restore-ui` in the ISO matches the source at SHA-256
+  `aa09ef621d490606b55cb96ab05fd64a7fc3d686cdd0eef1ad7900c5aa4e134c`.
+  The menu entry and polkit policy also match the repository.
+  `/usr/bin/aether-repair` is unchanged at SHA-256
+  `a938009adf2bc9f5c5cc354937e52bb6cd880b9aff1990ff5c3b3ce578385f57`.
+
+Verified on the rebuilt ISO:
+
 - **Live desktop test (UEFI, QEMU/KVM):** on a disposable copy of the new ISO
   with a test-only initrd helper, the app was opened from KRunner on the live
   desktop. It created a manual restore point with 44 files. The helper then
@@ -37,13 +57,26 @@ and the [verification record](docs/verification.md).
   155 s. Log: `/opt/aether/build/restore-ui-live-test/run-kvm/serial.log`.
   The test helper is not in the ISO.
 - `build/desktop/scripts/test-live-iso.py uefi` passed on the unmodified new
-  local ISO: boot to the desktop and clean power off. Status:
+  ISO: boot to the desktop and clean power off. Status:
   `/opt/aether/build/live-test-uefi-20261231-025520/status`.
+- The earlier 31 December CLI restore, chroot planner and automatic repair
+  checks still apply because `/usr/bin/aether-repair` is unchanged in this
+  rebuild.
+- Not tested on this rebuild: BIOS boot and physical hardware. The live test
+  used the local AI planner; the saved-point menu action has offline test
+  coverage only.
 
-## 2026-12-31 — Rebuild of `0.3.3-dev.20261129` (published)
+Documentation:
+
+- Updated the ISO hash in `README.md`, the release record, `docs/release.json`,
+  `docs/index.html`, `build/apt/iso/README.md` and the verification record;
+  updated the GitHub release notes and linked the desktop app documentation.
+
+## 2026-12-31 — Rebuild of `0.3.3-dev.20261129` (published at the time)
 
 This rebuild replaces the 22 December ISO on the existing
-`0.3.3-dev.20261129` release.
+`0.3.3-dev.20261129` release. It was replaced later on 31 December 2026 by the
+rebuild with the **Aether Restore** desktop app.
 
 Published assets:
 

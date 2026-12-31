@@ -10,11 +10,12 @@ Discover 6.7.4 are compiled from pinned upstream sources and installed into the
 image; dpkg itself owns the **456-package** database. `apt-get`, `dpkg`,
 `apt-cache`, `packagekitd` and `plasma-discover` all run in the live session.
 The release ISO is `aether-0.3-x86_64.iso`, SHA-256
-`5cd811b9c0ff9549fa501cdfca62b2abbae9f9782a7973a32d0b5b4fcd2fdbab`
+`d4b885a5e9081d50200750bf73104cde7caa841d5804206b6b937f86eea77b0e`
 ([release notes](docs/release-20261129.md)). The 31 December 2026 rebuild adds
-**Aether System Restore** to Aether Repair: saved restore points of the
-critical files can be applied with the local AI planner or a named point. It
-keeps the `grub-mkrescue` boot path, `xz` BCJ compression, the non-root
+**Aether System Restore** and the **Aether Restore** desktop app to Aether
+Repair: saved restore points of the critical files can be created and applied
+from the desktop window, with the local AI planner or a named point. It keeps
+the `grub-mkrescue` boot path, `xz` BCJ compression, the non-root
 `aether-repair check` fix, source-built open-vm-tools userspace, the installer
 sized to the screen and the **Try or Install Aether** desktop icon.
 
@@ -151,8 +152,8 @@ files. If something is damaged, it asks the local **Qwen2.5 0.5B Instruct**
 model to choose a repair from a small catalog, checks the answer, and applies
 it automatically. If the model is missing or wrong, a rule-based plan applies
 the same safe repairs. The model gets no shell and no network socket. The **Aether Restore** desktop
-app (not yet in a published ISO) creates restore points and restores them with
-the same local AI planner or a chosen point.
+app in the published ISO creates restore points and restores them with the
+same local AI planner or a chosen point.
 
 <p align="center">
   <img src="media/screenshots/38-repair-status.png" width="880" alt="aether-repair status in the live session after the automatic repair test">

@@ -64,14 +64,15 @@ graphics, VMXNET3 networking, HDA audio. Builds ran on 16 build CPUs.
 
 **Aether Repair and System Restore (verified on the 0.3 live ISO, 2026-12-19; updated 2026-12-31)**
 
-- `python3 src/repair/test_repair.py` runs **41 offline unit tests** and passes.
+- `python3 src/repair/test_repair.py` runs **46 offline unit tests** and passes.
   They cover baseline validation, tampered-store refusal, the rule fallback
   and AI safety net, dropping issues that have no catalog repair action,
   skipping files a non-root check cannot read, the healthy summary, symlink
   restores, dry-run, cooldown, CLI exit codes, gateway request validation and
-  response schema bounds. The new tests cover restore point capture and
+  response schema bounds. The later tests cover restore point capture and
   pruning, tampered point refusal, restore-point schema bounds, AI restore
-  validation and the restore CLI exit codes.
+  validation, the restore CLI exit codes, and the desktop window commands,
+  menu entry and polkit policy.
 - Native chroot planner checks used the bundled engine and local Qwen2.5 0.5B
   Instruct (Q4_K_M) model with real replies. Four synthetic reports (two
   modified files, a failed LightDM unit, a missing config with a broken
@@ -89,16 +90,18 @@ graphics, VMXNET3 networking, HDA audio. Builds ran on 16 build CPUs.
   `/opt/aether/logs/desktop/ai-restore-check-20261231.log`.
 - The release ISO is
   `/opt/aether/images/aether-0.3-x86_64-desktop.iso`, 1,862,735,872 bytes,
-  SHA-256 `5cd811b9c0ff9549fa501cdfca62b2abbae9f9782a7973a32d0b5b4fcd2fdbab`.
+  SHA-256 `d4b885a5e9081d50200750bf73104cde7caa841d5804206b6b937f86eea77b0e`.
   It is under the 2 GiB release file limit with 284,747,776 bytes of margin.
-  The 31 December 2026 rebuild adds system restore; its `/usr/bin/aether-repair`
-  matches the source at SHA-256
-  `a938009adf2bc9f5c5cc354937e52bb6cd880b9aff1990ff5c3b3ce578385f57` and its
-  documentation matches the updated `README.md`. The build uses the
+  The 31 December 2026 rebuild adds system restore and the **Aether Restore**
+  desktop app. `/usr/bin/aether-repair` matches the source at SHA-256
+  `a938009adf2bc9f5c5cc354937e52bb6cd880b9aff1990ff5c3b3ce578385f57`;
+  `/usr/bin/aether-restore-ui` matches the source at SHA-256
+  `aa09ef621d490606b55cb96ab05fd64a7fc3d686cdd0eef1ad7900c5aa4e134c`;
+  the menu entry and polkit policy match the repository. The build uses the
   `grub-mkrescue` boot path with one default entry and direct kernel and
   initramfs paths for BIOS and UEFI. The squashfs uses `xz` with the x86 BCJ
   filter and 1 MiB blocks; its SHA-256 is
-  `13b7bae30b7617b1c7875c19fb2c3d4024a95e80048ad33b44e7d48483cb9a82`.
+  `55c6c777294ddf6e8e266e878b46dd5753713a6e6455f28c06a41e76082651a2`.
 - **Live UEFI automatic repair test:** a disposable copy of the 19 December
   ISO had a test-only initrd service injected (the release ISO does not contain it).
   The service corrupted `/etc/xdg/kscreenlockerrc` and `/usr/bin/dolphin`
@@ -125,9 +128,10 @@ graphics, VMXNET3 networking, HDA audio. Builds ran on 16 build CPUs.
   problems were found.` and `Result: healthy`. Shutdown printed
   `AETHER_LIVE_SHUTDOWN_CLEAN`. Its log is
   `/opt/aether/build/shot-release-20261222-100034/serial.log`.
-- **Live restore test (31 December 2026 rebuild, UEFI, QEMU/KVM):** a
-  disposable copy of the new ISO had a test-only initrd service injected (the
-  release ISO does not contain it). The service ran `aether-repair snapshot
+- **Live restore test (earlier 31 December 2026 rebuild, UEFI, QEMU/KVM):** a
+  disposable copy of that ISO (SHA-256
+  `5cd811b9c0ff9549fa501cdfca62b2abbae9f9782a7973a32d0b5b4fcd2fdbab`) had a
+  test-only initrd service injected (the release ISO does not contain it). The service ran `aether-repair snapshot
   --offline --json`, which created restore point
   `20261231T091012752511-74cd16b9`. It then corrupted `/etc/xdg/kscreenlockerrc`
   and `/usr/bin/dolphin`. `aether-repair restore --list --json` returned one
@@ -148,10 +152,10 @@ graphics, VMXNET3 networking, HDA audio. Builds ran on 16 build CPUs.
   89 s from start to exit. Log:
   `/opt/aether/build/restore-live-test/run-kvm/serial.log`; status:
   `/opt/aether/build/restore-live-test/run-kvm/status`.
-- **Aether Restore desktop app live test (31 December 2026 local ISO, UEFI,
-  QEMU/KVM):** a new local ISO (1,862,735,872 bytes, SHA-256
-  `d4b885a5e9081d50200750bf73104cde7caa841d5804206b6b937f86eea77b0e`, not
-  published yet) includes `/usr/bin/aether-restore-ui`, the
+- **Aether Restore desktop app live test (31 December 2026 rebuild, UEFI,
+  QEMU/KVM):** the published ISO (1,862,735,872 bytes, SHA-256
+  `d4b885a5e9081d50200750bf73104cde7caa841d5804206b6b937f86eea77b0e`) includes
+  `/usr/bin/aether-restore-ui`, the
   `org.aether.Restore.desktop` menu entry and the `org.aether.repair.manage`
   polkit action. In a disposable copy with a test-only initrd helper (not in
   the ISO), the live desktop opened **Aether Restore** from KRunner. The app
@@ -167,7 +171,7 @@ graphics, VMXNET3 networking, HDA audio. Builds ran on 16 build CPUs.
   155 s. Log: `/opt/aether/build/restore-ui-live-test/run-kvm/serial.log`;
   status: `/opt/aether/build/restore-ui-live-test/run-kvm/status`. The
   saved-point menu action was covered by offline tests only.
-- `test-live-iso.py uefi` passed on the unmodified new local ISO: boot to the
+- `test-live-iso.py uefi` passed on the unmodified rebuilt ISO: boot to the
   desktop and clean power off. Status:
   `/opt/aether/build/live-test-uefi-20261231-025520/status`.
 - Screenshots of the live desktop and the repaired status are in the
@@ -184,15 +188,14 @@ graphics, VMXNET3 networking, HDA audio. Builds ran on 16 build CPUs.
 - `systemd-analyze verify` passes for the four repair units (the only output
   is from pre-existing CUPS and Avahi legacy socket paths).
 - Limits: the repair tests and `test-live-iso.py` runs used QEMU TCG with a
-  baseline `qemu64` CPU; the 31 December live restore test used QEMU/KVM. No
-  result is from physical hardware, and no speed claim is made for physical
-  machines (the earlier TCG model planner took about four minutes). An
-  installed-disk boot of the new ISO was not tested. Repairs and restore
-  points on live media affect only the disposable overlay session. Restore
-  points cover only the critical file set; they do not remove installed
-  applications, change the package database or touch user home files. The
-  31 December rebuild and the local restore-app rebuild were not tested for
-  BIOS boot.
+  baseline `qemu64` CPU; the 31 December live restore and desktop-app tests
+  used QEMU/KVM. No result is from physical hardware, and no speed claim is
+  made for physical machines (the earlier TCG model planner took about four
+  minutes). An installed-disk boot of the new ISO was not tested. Repairs and
+  restore points on live media affect only the disposable overlay session.
+  Restore points cover only the critical file set; they do not remove
+  installed applications, change the package database or touch user home
+  files. The 31 December rebuilds were not tested for BIOS boot.
 
 **Aether Server (off-line checks only — nothing built or booted)**
 

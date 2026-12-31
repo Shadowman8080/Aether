@@ -117,7 +117,7 @@ local AI planner and all checks stay in the `aether-repair` command.
 
 The app runs those fixed commands as administrator through `pkexec` with the
 polkit action `org.aether.repair.manage`. It does not use a shell. The app is
-not yet in a published ISO.
+in the published 0.3.3 ISO.
 
 ## Screenshot
 

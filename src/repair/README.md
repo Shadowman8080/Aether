@@ -11,6 +11,11 @@ network socket, or user files. If the model is unavailable or its answer is
 invalid, a deterministic rule-based plan repairs the same issues. Any issue the
 model misses is also fixed by that rule-based safety net.
 
+Aether Repair also keeps **restore points** of the critical files and provides
+`aether-repair restore`. If a new program or a bad configuration breaks the
+system, the local AI planner can choose a verified restore point from a fixed
+catalog and return the files to that earlier working state.
+
 ## What is checked
 
 - **Critical files** in `/usr/share/aether-repair/baseline.json`: desktop
@@ -44,6 +49,7 @@ text from the model reaches a command.
 
 | Action | Effect |
 | --- | --- |
+| `restore_point` | Restore the files recorded in one verified restore point from `/var/lib/aether/restore/` after checking every digest and the manifest fingerprint. |
 | `restore_file` | Restore one allowlisted file from the read-only repair store `/usr/share/aether-repair/pristine/` after verifying its pinned SHA-256. |
 | `restart_service` | `systemctl restart` one of `lightdm.service`, `NetworkManager.service`, `systemd-resolved.service`. Only allowed when that unit is failed or inactive in the report. |
 | `enable_display_manager` | `systemctl enable lightdm.service` when the display-manager alias is missing or broken. |
@@ -53,6 +59,32 @@ text from the model reaches a command.
 The baseline and pristine copies are generated from the image at build time by
 `build/desktop/scripts/configure-repair.py`. If a pristine copy does not match
 its pinned digest, the restore is refused. Files are replaced atomically.
+
+## System restore points
+
+- A restore point records the state of every readable critical file in
+  `/usr/share/aether-repair/baseline.json`: file id, SHA-256, size, mode and
+  symlink target. It is stored under `/var/lib/aether/restore/<id>/` with a
+  `manifest.json` (mode 0644, no secrets) and a private `files/` directory
+  (mode 0700) for changed copies (mode 0600).
+- Unchanged files are not copied. A file whose digest matches the image
+  baseline is restored from the read-only pristine store; a file whose digest
+  differs gets a verified copy in the restore point.
+- Points are created automatically when a healthy check finds changed critical
+  files, before and after a repair, and before and after a restore (safety
+  point). A manual point is created with `sudo aether-repair snapshot`.
+- `aether-repair restore` asks the local AI planner to choose a restore point
+  and other catalog actions when the system has issues. If the model is
+  unavailable or its answer is invalid, the rule-based plan uses the newest
+  healthy restore point. `aether-repair restore --point ID` restores one named
+  point without the model.
+- Every restore first verifies the complete point and all source files, then
+  replaces files atomically. A damaged point or a tampered stored copy fails
+  closed and changes nothing. Files absent when the point was created are not
+  deleted or created.
+- The newest 5 automatic restore points are kept. Manual points are never
+  removed automatically. A point records only critical files; it does not
+  remove installed applications or change the package database.
 
 ## Local AI planner
 
@@ -70,17 +102,17 @@ its pinned digest, the restore is refused. Files are replaced atomically.
   optional bounded JSON schema, and exits after 45 seconds idle. Systemd restricts the service to `AF_UNIX`,
   no devices, no home access, read-only system files and a 2 GB memory cap.
 - The repair tool sends only the sanitized issue list (codes, allowlisted file
-  ids/paths, unit names, kernel version) and the action catalog. It never sends
-  file contents or logs.
+  ids/paths, unit names, kernel version), restore point ids and health flags,
+  and the action catalog. It never sends file contents or logs.
 - The gateway asks the engine to decode with a JSON schema generated from the
   report's allowed actions, so decoding is limited to catalog actions and the
-  reported file ids and units. The reply is still validated again: it must be
-  JSON with a diagnosis and a list of catalog actions, and each action must
-  name an allowlisted file or unit that matches a detected issue. Unknown
-  actions, invented files or units, missing parameters, too many actions or
-  invalid JSON reject the reply, and the rule-based plan is used instead.
-  Extra reply fields are ignored, and accepted actions are normalized to the
-  catalog fields before they run.
+  reported file ids, restore point ids and units. The reply is still validated
+  again: it must be JSON with a diagnosis and a list of catalog actions, and
+  each action must name an allowlisted file, restore point or unit that matches
+  a detected issue. Unknown actions, invented files, restore points or units,
+  missing parameters, too many actions or invalid JSON reject the reply, and
+  the rule-based plan is used instead. Extra reply fields are ignored, and
+  accepted actions are normalized to the catalog fields before they run.
 - If the AI plan fixes only part of the problems, the rule-based safety net
   applies the remaining safe fixes in the same run.
 
@@ -102,6 +134,11 @@ aether-repair check --json
 aether-repair repair            # check, plan, repair now (root)
 aether-repair repair --no-ai    # rule-based only
 aether-repair repair --dry-run  # show the plan, change nothing
+aether-repair snapshot          # create a manual restore point (root)
+aether-repair restore --list    # list restore points, newest first
+aether-repair restore           # plan with local AI and restore (root)
+aether-repair restore --point ID  # restore to one named point (root)
+aether-repair restore --dry-run   # show the plan, change nothing
 aether-repair plan --report report.json  # diagnostics: plan from a saved report
 ```
 
@@ -111,22 +148,28 @@ skip all work; manual `check` still works.
 
 ## Limits and safety notes
 
-- It repairs from the pristine copies shipped in the image. It cannot restore
-  files that are not in the critical list. Damage to the package database is
-  only finished with `dpkg --configure -a`; it does not download packages.
+- It repairs from the pristine copies shipped in the image and from saved
+  restore points. It cannot restore files that are not in the critical list.
+  Restore points do not remove installed applications, revert package
+  databases or touch user home files. Damage to the package database is only
+  finished with `dpkg --configure -a`; it does not download packages.
 - It does not repair an unbootable bootloader, a damaged filesystem, an
   encrypted volume, or missing kernel packages. The initramfs rebuild only
   works when `aether-mkinitramfs` exists on an installed system.
-- On the live ISO, `/` is a disposable overlay, so repairs affect only the
-  current live session. Installed systems keep the repair in `/var/lib`.
+- On the live ISO, `/` is a disposable overlay, so repairs and restore points
+  affect only the current live session. Installed systems keep both in
+  `/var/lib`.
 - Restarting `lightdm.service` ends the current graphical session. The tool
   only plans that action when LightDM is failed or inactive.
 - The 0.5B model is small. It is used only to choose from a fixed catalog, and
   every choice is rechecked against the detected issues. Wrong-but-valid
   choices can waste one action; the rule-based safety net still runs.
-- The baseline and pristine store are root-owned files in `/usr/share`. An
-  attacker who can rewrite both can defeat this repair, so it is an
+- The baseline, pristine store and restore points are root-owned files. An
+  attacker who can rewrite all of them can defeat this repair, so it is an
   availability feature, not a security boundary.
+- Restore points capture the critical file set only. A change outside that set
+  is reported by no check and is not reverted. Automatic points keep the newest
+  5; manual points stay until an administrator removes them.
 
 ## Build integration and verification
 
@@ -137,8 +180,9 @@ skip all work; manual `check` still works.
   `configure-desktop-session.py`) installs the tool, units, AI gateway, engine,
   model, baseline and pristine store, creates the unprivileged `aether-repair`
   user, and enables the timer and socket.
-- Offline tests: `python3 src/repair/test_repair.py` (temporary roots, fake
-  AI replies, tampered store refusal, safety net, CLI exit codes, gateway
+- Offline tests: `python3 src/repair/test_repair.py` (41 tests: temporary
+  roots, fake AI replies, restore point capture and pruning, tampered point
+  refusal, restore-point schema bounds, safety net, CLI exit codes, gateway
   validation).
 - The repair flow is also exercised in the live ISO with a real corrupted
   file and the bundled model. See the repository verification notes for the

@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Offline tests for Aether Repair. They use temporary roots and a fake AI planner."""
+import contextlib
+import io
 import json
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -398,10 +401,11 @@ class RepairRunTests(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.root, self.share, self.state, self.baseline = make_store(self.tmp.name)
         self.disabled = Path(self.tmp.name) / 'disabled'
+        self.restore = Path(self.tmp.name) / 'restore'
 
     def run_repair(self, **kwargs):
         options = dict(root=self.root, share=self.share, state=self.state, disabled=self.disabled,
-                       offline=True, runner=subprocess.run)
+                       offline=True, runner=subprocess.run, restore_state=self.restore)
         options.update(kwargs)
         return repair.run_repair(**options)
 
@@ -504,7 +508,8 @@ class RepairRunTests(unittest.TestCase):
 
     def test_cli_check_and_status(self):
         env = dict(os.environ, AETHER_REPAIR_ROOT=str(self.root), AETHER_REPAIR_SHARE=str(self.share),
-                   AETHER_REPAIR_STATE=str(self.state), AETHER_REPAIR_DISABLED=str(self.disabled))
+                   AETHER_REPAIR_STATE=str(self.state), AETHER_REPAIR_DISABLED=str(self.disabled),
+                   AETHER_REPAIR_RESTORE_STATE=str(self.restore))
         script = str(Path(repair.__file__).resolve())
         run = subprocess.run([sys.executable, script, 'check', '--offline', '--json'],
                              env=env, capture_output=True, text=True)
@@ -519,6 +524,254 @@ class RepairRunTests(unittest.TestCase):
         run = subprocess.run([sys.executable, script, 'status', '--json'], env=env,
                              capture_output=True, text=True)
         self.assertEqual(run.returncode, 0)
+
+
+class RestoreTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root, self.share, self.state, self.baseline = make_store(self.tmp.name)
+        self.restore = Path(self.tmp.name) / 'restore'
+        self.missing = {'code': 'missing_file', 'severity': 'high', 'file': 'krunnerrc',
+                        'path': '/etc/xdg/krunnerrc', 'detail': 'file is missing'}
+
+    def snapshot(self, reason='manual', healthy=True, note=''):
+        return repair.create_restore_point(root=self.root, share=self.share, restore_state=self.restore,
+                                           baseline=self.baseline, reason=reason, healthy=healthy, note=note)
+
+    def report(self, issues, points):
+        return {'issues': issues, 'restore_points': [repair.point_summary(point) for point in points]}
+
+    def test_snapshot_records_all_files_and_stores_only_changes(self):
+        point = self.snapshot()
+        loaded = repair.load_restore_point(self.restore, point['id'], self.baseline)
+        self.assertEqual(len(loaded['entries']), len(self.baseline['files']))
+        self.assertFalse(any(entry['stored'] for entry in loaded['entries']))
+        directory = self.restore / point['id']
+        self.assertEqual((directory / 'manifest.json').stat().st_mode & 0o777, 0o644)
+        self.assertEqual((directory / 'files').stat().st_mode & 0o777, 0o700)
+        self.assertEqual(repair.point_summary(loaded)['stored'], 0)
+
+        add_file(self.root, '/etc/xdg/krunnerrc', 'changed by an application\n')
+        changed = self.snapshot(reason='healthy', healthy=False)
+        loaded = repair.load_restore_point(self.restore, changed['id'], self.baseline)
+        entry = next(item for item in loaded['entries'] if item['id'] == 'krunnerrc')
+        self.assertTrue(entry['stored'])
+        self.assertEqual((self.restore / changed['id'] / 'files' / 'krunnerrc').read_bytes(),
+                         b'changed by an application\n')
+        self.assertEqual((self.restore / changed['id'] / 'files' / 'krunnerrc').stat().st_mode & 0o777, 0o600)
+        other = next(item for item in loaded['entries'] if item['id'] == 'lightdm_conf')
+        self.assertFalse(other['stored'])
+
+    def test_tampered_restore_point_is_refused(self):
+        add_file(self.root, '/etc/xdg/krunnerrc', 'saved state\n')
+        point = self.snapshot(healthy=False)
+        add_file(self.root, '/etc/xdg/krunnerrc', 'current damage\n')
+        report = self.report([{'code': 'modified_file', 'severity': 'high', 'file': 'krunnerrc'}],
+                             [repair.load_restore_point(self.restore, point['id'], self.baseline)])
+        (self.restore / point['id'] / 'files' / 'krunnerrc').write_bytes(b'tampered\n')
+        results = repair.apply_actions([{'action': 'restore_point', 'point': point['id']}], report,
+                                       self.baseline, root=self.root, share=self.share,
+                                       restore_state=self.restore)
+        self.assertEqual(results[0]['status'], 'failed')
+        self.assertIn('verification', results[0]['detail'])
+        self.assertEqual((self.root / 'etc/xdg/krunnerrc').read_text(), 'current damage\n')
+
+        manifest = self.restore / point['id'] / 'manifest.json'
+        value = json.loads(manifest.read_text())
+        value['fingerprint'] = '0' * 64
+        manifest.write_text(json.dumps(value))
+        with self.assertRaises(repair.RepairError) as caught:
+            repair.load_restore_point(self.restore, point['id'], self.baseline)
+        self.assertIn('integrity', str(caught.exception).lower())
+
+    def test_explicit_restore_point_restores_files_and_symlink(self):
+        point = self.snapshot()
+        (self.root / 'etc/lightdm/lightdm.conf').unlink()
+        add_file(self.root, '/usr/bin/plasmashell', 'damaged\n')
+        (self.root / 'usr/lib/libfoo.so.6').unlink()
+        result = repair.run_restore(point=point['id'], root=self.root, share=self.share,
+                                    state=self.state, restore_state=self.restore,
+                                    offline=True, allow_ai=False)
+        self.assertEqual(result['outcome'], 'restored')
+        self.assertEqual(result['planner'], 'manual')
+        self.assertEqual(result['issues_after'], [])
+        self.assertEqual(result['actions'][0]['action'], 'restore_point')
+        self.assertEqual(result['actions'][0]['status'], 'ok')
+        self.assertEqual(result['actions'][0]['source'], 'manual')
+        self.assertTrue(result['restore_point_before'])
+        self.assertTrue(result['restore_point_after'])
+        self.assertEqual((self.root / 'etc/lightdm/lightdm.conf').read_text(), VALID_CONF)
+        self.assertEqual((self.root / 'usr/bin/plasmashell').read_bytes(), b'#!/bin/sh\nexit 0\n')
+        link = self.root / 'usr/lib/libfoo.so.6'
+        self.assertTrue(link.is_symlink())
+        self.assertEqual(os.readlink(link), 'libfoo.so.6.1.0')
+        self.assertTrue((self.state / 'last-restore.json').is_file())
+        self.assertFalse((self.state / 'last-run.json').exists())
+        self.assertEqual((self.state / 'restore-history.jsonl').stat().st_mode & 0o777, 0o600)
+        safety = repair.load_restore_point(self.restore, result['restore_point_before'], self.baseline)
+        self.assertEqual(safety['reason'], 'before-restore')
+        self.assertFalse(safety['healthy'])
+
+    def test_ai_restore_chooses_verified_restore_point(self):
+        point = self.snapshot()
+        add_file(self.root, '/etc/xdg/krunnerrc', 'broken by a wrong install\n')
+        seen = []
+
+        def ask(messages):
+            seen.append(messages)
+            payload = json.loads(messages[1]['content'])
+            return json.dumps({'diagnosis': 'A healthy restore point predates the damaged configuration.',
+                               'actions': [{'action': 'restore_point', 'point': point['id']}]})
+
+        result = repair.run_restore(root=self.root, share=self.share, state=self.state,
+                                    restore_state=self.restore, offline=True, allow_ai=True, ai_ask=ask)
+        self.assertEqual(result['outcome'], 'restored')
+        self.assertEqual(result['planner'], 'ai')
+        self.assertTrue(result['ai']['used'])
+        self.assertEqual(len(seen), 1)
+        self.assertIn('Aether Restore', seen[0][0]['content'])
+        payload = json.loads(seen[0][1]['content'])
+        self.assertEqual(payload['restore_points'][0]['id'], point['id'])
+        self.assertTrue(payload['restore_points'][0]['healthy'])
+        self.assertEqual(payload['allowed_actions'][0]['action'], 'restore_point')
+        self.assertEqual(result['actions'][0]['source'], 'ai')
+        self.assertEqual((self.root / 'etc/xdg/krunnerrc').read_text(), '[General]\nFreeFloating=true\n')
+
+    def test_restore_plan_schema_validation_and_fallback(self):
+        older = self.snapshot(reason='healthy', healthy=True)
+        time.sleep(0.01)
+        newer = self.snapshot(reason='before-repair', healthy=False)
+        points = repair.list_restore_points(self.restore, self.baseline)
+        self.assertEqual([item['id'] for item in points], [newer['id'], older['id']])
+        report = self.report([self.missing], points)
+        schema = repair.response_schema(report, self.baseline)
+        variants = schema['properties']['actions']['items']['anyOf']
+        restore_variant = next(v for v in variants if v['properties']['action']['enum'] == ['restore_point'])
+        self.assertEqual(restore_variant['properties']['point']['enum'], [newer['id'], older['id']])
+        self.assertTrue(restore_variant['additionalProperties'] is False)
+
+        plan, errors = repair.validate_plan(
+            {'diagnosis': 'A restore point matches the damage.',
+             'actions': [{'action': 'restore_point', 'point': older['id']}]}, report, self.baseline)
+        self.assertEqual(errors, [])
+        self.assertEqual(plan, [{'action': 'restore_point', 'point': older['id']}])
+
+        plan, errors = repair.validate_plan(
+            {'diagnosis': 'Restore and replace one file.',
+             'actions': [{'action': 'restore_file', 'file': 'krunnerrc'},
+                         {'action': 'restore_point', 'point': older['id']}]}, report, self.baseline)
+        self.assertEqual(errors, [])
+        self.assertEqual(plan, [{'action': 'restore_point', 'point': older['id']}])
+
+        for actions in ([{'action': 'restore_point', 'point': '20261231T120000123456-deadbeef'}],
+                        [{'action': 'restore_point', 'point': older['id']},
+                         {'action': 'restore_point', 'point': newer['id']}]):
+            plan, errors = repair.validate_plan({'diagnosis': 'x', 'actions': actions}, report, self.baseline)
+            self.assertIsNone(plan)
+            self.assertTrue(errors)
+
+        messages = repair.build_ai_messages(report, self.baseline)
+        self.assertEqual(messages[0]['content'], repair.RESTORE_SYSTEM_PROMPT)
+        payload = json.loads(messages[1]['content'])
+        self.assertEqual([item['id'] for item in payload['restore_points']], [newer['id'], older['id']])
+        self.assertEqual([item['healthy'] for item in payload['restore_points']], [False, True])
+        allowed = {item['action']: item for item in payload['allowed_actions']}
+        self.assertEqual(allowed['restore_point']['fields']['point'], [newer['id'], older['id']])
+
+        private = dict(report, restore_points=[dict(repair.point_summary(points[0]), secret='/home/private')])
+        messages = repair.build_ai_messages(private, self.baseline)
+        self.assertNotIn('/home/private', messages[1]['content'])
+        self.assertNotIn('secret', messages[1]['content'])
+
+        plan = repair.fallback_plan(report, self.baseline, root=self.root)
+        self.assertEqual(plan[0], {'action': 'restore_point', 'point': older['id']})
+        self.assertNotIn({'action': 'restore_file', 'file': 'krunnerrc'}, plan)
+        unhealthy = self.report([self.missing], [points[0]])
+        plan = repair.fallback_plan(unhealthy, self.baseline, root=self.root)
+        self.assertIn({'action': 'restore_file', 'file': 'krunnerrc'}, plan)
+        self.assertFalse(any(action['action'] == 'restore_point' for action in plan))
+
+    def test_auto_snapshots_skip_duplicates_and_keep_manual_points(self):
+        options = dict(root=self.root, share=self.share, state=self.state,
+                       restore_state=self.restore, offline=True, allow_ai=False)
+        first = repair.run_repair(**options)
+        self.assertEqual(first['outcome'], 'healthy')
+        self.assertTrue(first['restore_point_after'])
+        second = repair.run_repair(**options)
+        self.assertEqual(second['outcome'], 'healthy')
+        self.assertIsNone(second['restore_point_after'])
+        self.assertEqual(len(repair.list_restore_points(self.restore, self.baseline)), 1)
+
+        add_file(self.root, '/etc/xdg/krunnerrc', 'damaged\n')
+        repaired = repair.run_repair(**options)
+        self.assertEqual(repaired['outcome'], 'repaired')
+        self.assertTrue(repaired['restore_point_before'])
+        self.assertTrue(repaired['restore_point_after'])
+        points = repair.list_restore_points(self.restore, self.baseline)
+        self.assertEqual({point['reason'] for point in points},
+                         {'healthy', 'before-repair', 'after-repair'})
+
+        manual = self.snapshot(reason='manual', healthy=True)
+        for index in range(7):
+            time.sleep(0.01)
+            self.snapshot(reason='healthy', healthy=True)
+        points = repair.list_restore_points(self.restore, self.baseline)
+        ids = [point['id'] for point in points]
+        self.assertIn(manual['id'], ids)
+        automatic = [point for point in points if point['reason'] != 'manual']
+        self.assertEqual(len(automatic), repair.KEEP_AUTO_POINTS)
+
+    def test_restore_without_points_and_dry_run(self):
+        add_file(self.root, '/etc/xdg/krunnerrc', 'damaged\n')
+        options = dict(root=self.root, share=self.share, state=self.state,
+                       restore_state=self.restore, offline=True, allow_ai=False)
+        planned = repair.run_restore(dry_run=True, **options)
+        self.assertEqual(planned['outcome'], 'planned')
+        self.assertEqual(planned['actions'][0]['action'], 'restore_file')
+        self.assertEqual((self.root / 'etc/xdg/krunnerrc').read_text(), 'damaged\n')
+        self.assertFalse((self.state / 'last-restore.json').exists())
+        result = repair.run_restore(**options)
+        self.assertEqual(result['outcome'], 'repaired')
+        self.assertEqual(result['planner'], 'rules')
+        self.assertEqual((self.root / 'etc/xdg/krunnerrc').read_text(), '[General]\nFreeFloating=true\n')
+
+        point = self.snapshot()
+        add_file(self.root, '/etc/xdg/krunnerrc', 'damaged again\n')
+        before = sorted(path.name for path in self.restore.iterdir())
+        planned = repair.run_restore(point=point['id'], dry_run=True, **options)
+        self.assertEqual(planned['outcome'], 'planned')
+        self.assertEqual(planned['actions'][0]['status'], 'planned')
+        self.assertEqual(sorted(path.name for path in self.restore.iterdir()), before)
+        self.assertEqual((self.root / 'etc/xdg/krunnerrc').read_text(), 'damaged again\n')
+
+    def test_cli_snapshot_list_and_restore(self):
+        env = dict(os.environ, AETHER_REPAIR_ROOT=str(self.root), AETHER_REPAIR_SHARE=str(self.share),
+                   AETHER_REPAIR_STATE=str(self.state), AETHER_REPAIR_RESTORE_STATE=str(self.restore),
+                   AETHER_REPAIR_DISABLED=str(Path(self.tmp.name) / 'disabled'))
+        output = io.StringIO()
+        with mock.patch.dict(os.environ, env), \
+                mock.patch.object(repair.os, 'geteuid', return_value=0), \
+                mock.patch.object(repair.os, 'chown', lambda *args, **kwargs: None), \
+                contextlib.redirect_stdout(output):
+            self.assertEqual(repair.main(['snapshot', '--offline', '--json']), 0)
+            point = json.loads(output.getvalue())
+            self.assertEqual(point['reason'], 'manual')
+            add_file(self.root, '/etc/xdg/krunnerrc', 'wrong package config\n')
+            output = io.StringIO()
+        with mock.patch.dict(os.environ, env), contextlib.redirect_stdout(output):
+            self.assertEqual(repair.main(['restore', '--list', '--json']), 0)
+            listing = json.loads(output.getvalue())
+            self.assertEqual(listing[0]['id'], point['id'])
+            output = io.StringIO()
+        with mock.patch.dict(os.environ, env), \
+                mock.patch.object(repair.os, 'geteuid', return_value=0), \
+                mock.patch.object(repair.os, 'chown', lambda *args, **kwargs: None), \
+                contextlib.redirect_stdout(output):
+            self.assertEqual(repair.main(['restore', '--point', point['id'], '--no-ai', '--offline', '--json']), 0)
+            result = json.loads(output.getvalue())
+        self.assertEqual(result['outcome'], 'restored')
+        self.assertEqual((self.root / 'etc/xdg/krunnerrc').read_text(), '[General]\nFreeFloating=true\n')
 
 
 class GatewayTests(unittest.TestCase):

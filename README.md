@@ -4,20 +4,22 @@
 
 [Website](https://shadowman8080.github.io/Aether/) · [Documentation](docs/README.md) · [Change log](CHANGELOG.md) · [Development downloads](https://github.com/Shadowman8080/Aether/releases) · [October 6 progress](docs/modern-desktop-20261006.md) · [Image verification](docs/modern-desktop-20261006.md#validation)
 
-**New in the November 29 package-manager snapshot:** Aether now has a real
-package manager. `dpkg` 1.23.11, `apt` 3.3.3, PackageKit 1.4.0 and Plasma
-Discover 6.7.4 are compiled from pinned upstream sources and installed into the
-image; dpkg itself owns the **456-package** database. `apt-get`, `dpkg`,
-`apt-cache`, `packagekitd` and `plasma-discover` all run in the live session.
-The release ISO is `aether-0.3-x86_64.iso`, SHA-256
-`d4b885a5e9081d50200750bf73104cde7caa841d5804206b6b937f86eea77b0e`
-([release notes](docs/release-20261129.md)). The 31 December 2026 rebuild adds
-**Aether System Restore** and the **Aether Restore** desktop app to Aether
-Repair: saved restore points of the critical files can be created and applied
-from the desktop window, with the local AI planner or a named point. It keeps
-the `grub-mkrescue` boot path, `xz` BCJ compression, the non-root
-`aether-repair check` fix, source-built open-vm-tools userspace, the installer
-sized to the screen and the **Try or Install Aether** desktop icon.
+**New in the 31 December package-manager snapshot:** Aether now has a real
+package manager and a signed update client. `dpkg` 1.23.11, `apt` 3.3.3,
+PackageKit 1.4.0 and Plasma Discover 6.7.4 are compiled from pinned upstream
+sources and installed into the image; dpkg itself owns the **459-package**
+database. `apt-get`, `dpkg`, `apt-cache`, `packagekitd` and `plasma-discover`
+all run in the live session. The release ISO is `aether-0.3-x86_64.iso`,
+SHA-256
+`36192ee76154cf01258e9500de8d1c8b909b2be11dd1fd279ea5dfaadceb8c8e`
+([release notes](docs/release-20261129.md)). This rebuild adds the **signed
+Aether update client** with pinned development trust for
+`https://updates.aetherlinux.org/aether` (development bootstrap trust only;
+production keys are not configured), **Aether System Restore** and the
+**Aether Restore** desktop app, Aether Repair, source-built open-vm-tools
+userspace, the screen-sized installer and the **Try or Install Aether** desktop
+icon. It keeps the `grub-mkrescue` BIOS/UEFI boot path, `xz` BCJ compression
+with 1 MiB blocks, and the non-root `aether-repair check` fix.
 
 **Aether Repair** checks critical desktop files, services and boot files. The
 local Qwen2.5 0.5B model picks a repair or restore point from a fixed catalog
@@ -26,8 +28,9 @@ misses ([automatic repair and system restore](docs/repair.md),
 [verification](docs/verification.md)).
 
 **Still true from earlier snapshots:** Beam and Pilot are implemented and
-unit-tested in source, but no published image contains them; public OS update
-trust remains unconfigured, and Aether is a work in progress.
+unit-tested in source, but no published image contains them; production OS update
+trust remains unconfigured (the image carries development bootstrap trust for the
+development update feed), and Aether is a work in progress.
 
 Aether is a from-scratch desktop Linux built by compiling every package in its
 base system from pinned upstream sources. No binary distribution is downloaded
@@ -77,7 +80,7 @@ $ dpkg --audit
 (no output, exit 0)
 
 $ apt-cache stats
-Total package names: 456
+Total package names: 459
 
 $ /usr/libexec/packagekitd --version
 Version 1.4.0
@@ -86,10 +89,11 @@ $ /usr/bin/plasma-discover --version
 discover 6.7.4
 ```
 
-This is **ownership and a working local toolchain**, not an update service.
-Aether still attaches no repository: `/etc/apt/sources.list` is comment-only, so
-`apt-get update` has nothing to fetch and the image cannot silently pull new
-packages. That policy is deliberate, and the [package-manager
+This is **ownership and a working local toolchain**; signed OS updates use the
+separate Aether update client and development TUF repository, not apt. Aether
+still attaches no apt repository: `/etc/apt/sources.list` is comment-only, so
+`apt-get update` has nothing to fetch and apt cannot silently pull new packages.
+That policy is deliberate, and the [package-manager
 documentation](docs/package-manager.md) records the exact versions, patches,
 verification and remaining gaps (including the chain packages' missing
 `Depends` metadata).
@@ -217,8 +221,8 @@ are unit-tested, and nothing has been compiled or booted yet.
 | **Security** | nftables default-deny, AppArmor, `aether-security-status`, PAM lockout, cryptsetup/LUKS2 |
 | **Secure Boot** | UEFI signed shim → GRUB → UKI, Aether PK/KEK/db enrollment, signed live UEFI media |
 | **Backups** | restic 0.19.1, encrypted, user-driven setup, no backup until it succeeds |
-| **Package manager** | dpkg 1.23.11, apt 3.3.3, PackageKit 1.4.0, Plasma Discover 6.7.4 — source-built; 456 dpkg-owned packages, no repository |
-| **Updates** | GnuPG package signing + TUF repository tooling — built and tested, **not deployed** |
+| **Package manager** | dpkg 1.23.11, apt 3.3.3, PackageKit 1.4.0, Plasma Discover 6.7.4 — source-built; 459 dpkg-owned packages, no apt repository |
+| **Updates** | Signed update client on the development feed at updates.aetherlinux.org with bootstrap trust; production trust not configured; automatic check, approval before install, trial boot |
 | **Install** | Interactive x86_64 installer: whole-disk, optional LUKS2, mandatory first-boot password change |
 | **Installs** | Beam — concurrent download and verification, one package transaction at a time, resumable |
 | **Pilot** | Allowlisted system actions that a person confirms, with a local audit log |
@@ -387,8 +391,11 @@ The full per-area breakdown lives in [`docs/verification.md`](docs/verification.
 - Native source build of Qt, KDE Frameworks, Plasma, desktop applications and
   the printing portal completes on 16 build CPUs
 - The package-manager chain (dpkg 1.23.11, apt 3.3.3, PackageKit 1.4.0,
-  Discover 6.7.4) is installed in the image; 456 packages are dpkg-owned, and
+  Discover 6.7.4) is installed in the image; 459 packages are dpkg-owned, and
   `dpkg --audit` / `apt-get check` exit clean in the live ISO
+- The signed update client verifies the development repository over HTTPS with
+  pinned bootstrap trust; `aether-update check` in the extracted image root
+  returned `state: up-to-date` with 0 pending packages
 - VMware Workstation: the 16 December ISO includes source-built open-vm-tools.
   Host resolution requests changed the live desktop to 1000x650, 1152x864,
   1440x900, 1024x768 and back to 1280x800. An earlier ISO without open-vm-tools
@@ -462,11 +469,12 @@ for the real-hardware procedure.
 
 Stated plainly, because a project that hides this is not worth trusting:
 
-- ❌ No **production update repository**. The TUF/signing tooling is built and
-  tested, and an automatic checker is installed. Public release trust remains
-  unconfigured. The image now has a real 456-package dpkg database, but the
-  chain packages carry no `Depends` metadata and there is no remote repository,
-  so package upgrades are not supported yet.
+- ❌ No **production update repository**. The signed update client and
+  development TUF repository at `https://updates.aetherlinux.org/aether` are
+  configured with bootstrap trust only; production release trust remains
+  unconfigured. The image has a 459-package dpkg database, but the chain
+  packages carry no `Depends` metadata and there is no apt repository, so
+  package upgrades through apt are not supported yet.
 - ❌ No **ARM64**, i686 or Raspberry Pi desktop image
 - ❌ No in-app Pilot confirmation pane; confirmed actions run through
   `aether-pilot` and Aether Settings, and Beam's only queue view is its receipt

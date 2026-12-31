@@ -6,8 +6,10 @@ development update server at `https://updates.aetherlinux.org/aether`
 package-signing key; no production release keys have been created. See
 [local key setup](LOCAL-KEY-SETUP.md) and
 [the development trust notes](../../build/desktop/updates/README.md).
-The published desktop ISO still needs an image rebuild with the migrated
-package root and updater package before it can use the repository.
+The published `0.3.3-dev.20261129` ISO (rebuilt on 31 December 2026) is built
+from the migrated 459-package root and includes the updater package with the
+pinned development trust. Production release keys are still not created;
+development trust is bootstrap only.
 
 ## What exists
 
@@ -118,8 +120,8 @@ and others); the legacy `gen-dpkg-db.py` reads the same file.
 The resulting 444-package set was installed into the reconstructed root with
 dpkg (444 installed, `dpkg --audit` clean) and `check` now passes there with
 manifest digest `89e447e9b888863d…`; that root is `/opt/aether/build/apt-root`.
-The published 0.3 image has not been rebuilt from it and still carries the older
-synthetic database.
+The earlier 0.3 image still carries the older synthetic database; the current
+0.3.3-dev ISO uses the migrated 459-package root with the updater.
 
 `build` re-checks every payload digest against the plan before packaging, skips
 components without payload, and writes explicit `Depends` from each ELF file's

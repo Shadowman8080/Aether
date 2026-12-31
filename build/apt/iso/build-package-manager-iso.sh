@@ -13,6 +13,9 @@
 # Output: $BASE/images/aether-0.3-x86_64.iso
 # Result on the 0.3 tree: 1,358,888,960 bytes, 422 packages, no proof stubs.
 set -euo pipefail
+if [ "${AETHER_ISO_NS:-}" != 1 ]; then
+ exec unshare --mount --propagation private env AETHER_ISO_NS=1 bash "$0" "$@"
+fi
 
 BASE=/opt/aether
 ROOT=$BASE/build/apt-root
@@ -71,15 +74,20 @@ python3 "$MIGRATION_CHECK" "${GATE_ARGS[@]}" \
 echo
 echo "--- building rootfs.squashfs from apt-root ---"
 time mksquashfs "$ROOT" "$STAGE/live/rootfs.squashfs" \
-  -noappend -comp xz -processors "$(nproc)" -one-file-system -wildcards \
+  -noappend -comp xz -Xbcj x86 -b 1M -processors "$(nproc)" -one-file-system -wildcards \
   -e 'dev/*' 'proc/*' 'sys/*' 'run/*' 'tmp/*' \
      'swapfile' 'src/*' 'build/*' 'sources/*' 'recipes/*' 'lost+found'
 ls -l "$STAGE/live/rootfs.squashfs"
 
 echo
 echo "--- assembling ISO ---"
+# Use the image's own GRUB modules and grub-mkrescue so the ISO has both BIOS
+# and UEFI El Torito boot images. The host may only have i386-pc modules.
+# Only this private mount namespace sees the image modules at their prefix.
+mount --bind "$ROOT/usr/lib/grub" /usr/lib/grub
+mount -o remount,bind,ro /usr/lib/grub
 rm -f "$OUT" "$OUT.partial"
-grub-mkrescue --fonts= --themes= --locales= -o "$OUT.partial" "$STAGE" -volid AETHER_0_3
+"$ROOT/usr/bin/grub-mkrescue" --fonts= --themes= --locales= -o "$OUT.partial" "$STAGE" -volid AETHER_0_3
 mv "$OUT.partial" "$OUT"
 echo "sha256:"
 sha256sum "$OUT"

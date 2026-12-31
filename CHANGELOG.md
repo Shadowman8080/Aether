@@ -9,6 +9,74 @@ Newest changes come first. Release assets and old notes are on the
 for the current image is in the [0.3.3 release record](docs/release-20261129.md)
 and the [verification record](docs/verification.md).
 
+## 2026-12-31 — Rebuild of `0.3.3-dev.20261129` with signed update client and merged package root (published)
+
+This rebuild replaces the earlier 31 December ISO on the existing
+`0.3.3-dev.20261129` release.
+
+Published assets:
+
+- `aether-0.3-x86_64.iso` — 1,886,269,440 bytes, SHA-256
+  `36192ee76154cf01258e9500de8d1c8b909b2be11dd1fd279ea5dfaadceb8c8e`
+- `SHA256SUMS` — checksums for the ISO
+
+Added:
+
+- **Signed Aether update client** (`aether-updates 0.3.3-2aether1`) with pinned
+  development TUF and OpenPGP trust for `https://updates.aetherlinux.org/aether`
+  (channel `development`). The trust is development bootstrap trust only;
+  production release keys are not created. The client checks automatically,
+  asks before installing, uses a separate system copy with a trial boot, and
+  never restarts automatically. The one-day timestamp is refreshed manually;
+  no scheduler is installed.
+- Merged the current desktop root into `apt-root` as real `.deb` packages:
+  `aether-runtime 1.0-2aether1` (updated installer, VMware tools and live/secure
+  boot files), `aether-repair 1.0-1aether1` (Aether Repair, System Restore,
+  Aether Restore desktop app and local model) and
+  `aether-vmware-desktop 13.1.0-1aether1` (open-vm-tools userspace and required
+  runtime libraries). The dpkg database now has **459 packages** and passes the
+  ownership gate with manifest digest
+  `ce0433c94d321116d7515f7aba8f6da78138fe1581097374f70c5d5045831435`.
+- `build/apt/iso/build-package-manager-iso.sh` now uses the image's GRUB
+  modules in a private mount namespace and the image's `grub-mkrescue`, so the
+  rebuilt ISO has both BIOS and UEFI El Torito boot images. The squashfs uses
+  `xz` with the x86 BCJ filter and 1 MiB blocks.
+
+Changed:
+
+- The published ISO is 1,886,269,440 bytes — 261,214,208 bytes under the 2 GiB
+  release file limit. Its embedded squashfs SHA-256 is
+  `54447430d60e23cccedfa66afc115d6edeb4d092ab74502237f7c8688395442c`.
+- `docs/release.json`, `README.md`, `docs/index.html`,
+  `docs/release-20261129.md`, `docs/package-manager.md`, `docs/verification.md`,
+  `docs/architecture.md`, `docs/README.md`, `build/apt/iso/README.md`,
+  `build/AETHER-UPDATE-POLICY.md`, `build/apt/README.md`,
+  `build/desktop/updates/README.md`, `src/updates/README.md` and `SECURITY.md`
+  now record the 459-package root, build changes and development update trust.
+  The GitHub release notes and title were updated with the new asset size and
+  hash.
+
+Verified on the rebuilt ISO:
+
+- Ownership gate: `ready: true`, `blockers: []`, `unowned_critical: []`,
+  manifest digest `ce0433c94d321116d7515f7aba8f6da78138fe1581097374f70c5d5045831435`.
+- Extracted image root: squashfs digest matched the stage build; `dpkg --audit`
+  empty (exit 0); `dpkg-query -W` and `apt-cache stats` show 459 packages;
+  key update, Repair/Restore and open-vm-tools files are present; source hashes
+  match for `/usr/lib/aether-updates/client.py`, `/usr/bin/aether-repair` and
+  `/usr/bin/aether-restore-ui`.
+- `aether-update check` in the extracted image root exited 0 over HTTPS:
+  `state: up-to-date`, `packages: []`, channel `development`,
+  `automatic_installation: false`, `automatic_restart: false`.
+- Live UEFI desktop test (`test-live-iso.py uefi`, QEMU TCG, OVMF) passed on the
+  unmodified final ISO: boot to the Plasma desktop and clean poweroff
+  (`AETHER_LIVE_SHUTDOWN_CLEAN`, `reboot: Power down`); status
+  `/opt/aether/build/live-test-uefi-20261231-064105/status`.
+- Live BIOS desktop test (`test-live-iso.py bios`, QEMU TCG, SeaBIOS) passed on
+  the unmodified final ISO: boot to the Plasma desktop and clean poweroff
+  (`AETHER_LIVE_SHUTDOWN_CLEAN`, `reboot: Power down`); status
+  `/opt/aether/build/live-test-bios-20261231-064731/status`.
+
 ## 2026-12-31 — Rebuild of `0.3.3-dev.20261129` with Aether Restore desktop app (published)
 
 This rebuild replaces the earlier 31 December ISO on the existing

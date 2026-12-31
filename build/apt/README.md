@@ -111,9 +111,13 @@ records**, **374,499 md5sum entries**, covering **158,025 of 177,515** real
 files. `dpkg -l`, `dpkg --audit` and `dpkg -V` are clean, `dpkg -S` resolves
 paths, and `apt-cache stats` reads all 422 as normal packages. The unowned
 remainder is man/doc/perl/python/grub files whose packages left no file list.
-That database is historical. The current 0.3.3 `apt-root` has **457 packages**
-(456 base components plus `aether-updates 0.3.3-2aether1`) installed from real
-per-component `.deb` payloads, not from this synthetic writer; see
+That database is historical. The current 0.3.3 `apt-root` has **459 packages** (456 base components plus
+`aether-updates 0.3.3-2aether1`, `aether-repair 1.0-1aether1` and
+`aether-vmware-desktop 13.1.0-1aether1`; `aether-runtime` is upgraded to
+`1.0-2aether1`) installed from real per-component `.deb` payloads, not from
+this synthetic writer; ownership manifest
+`/home/don/aether-recover/ownership-manifest-iso.json`, digest
+`ce0433c94d321116d7515f7aba8f6da78138fe1581097374f70c5d5045831435`. See
 [the package-manager documentation](../../docs/package-manager.md).
 
 The legacy database is explicitly synthetic: `Section: aether-synthetic`, a

@@ -88,20 +88,32 @@ graphics, VMXNET3 networking, HDA audio. Builds ran on 16 build CPUs.
   `ai_used: true`, one `restore_point` action, no issues after, and
   `/etc/xdg/krunnerrc` matched the baseline. Its log is
   `/opt/aether/logs/desktop/ai-restore-check-20261231.log`.
-- The release ISO is
-  `/opt/aether/images/aether-0.3-x86_64-desktop.iso`, 1,862,735,872 bytes,
-  SHA-256 `d4b885a5e9081d50200750bf73104cde7caa841d5804206b6b937f86eea77b0e`.
-  It is under the 2 GiB release file limit with 284,747,776 bytes of margin.
-  The 31 December 2026 rebuild adds system restore and the **Aether Restore**
-  desktop app. `/usr/bin/aether-repair` matches the source at SHA-256
+- The published release ISO is `/opt/aether/images/aether-0.3-x86_64.iso`,
+  1,886,269,440 bytes, SHA-256
+  `36192ee76154cf01258e9500de8d1c8b909b2be11dd1fd279ea5dfaadceb8c8e`.
+  It is under the 2 GiB release file limit with 261,214,208 bytes of margin.
+  The 31 December 2026 rebuild is built from `apt-root` by
+  `build/apt/iso/build-package-manager-iso.sh` with the image's GRUB modules;
+  its El Torito record has BIOS and UEFI boot images, and its squashfs uses
+  `xz` with the x86 BCJ filter and 1 MiB blocks. The embedded squashfs SHA-256
+  is `54447430d60e23cccedfa66afc115d6edeb4d092ab74502237f7c8688395442c`.
+  Its dpkg database has **459 packages**; the ownership migration gate passed
+  with `unowned_critical: []`, `blockers: []`, and manifest digest
+  `ce0433c94d321116d7515f7aba8f6da78138fe1581097374f70c5d5045831435`.
+  `/usr/lib/aether-updates/client.py` matches the source at SHA-256
+  `c97a9108f7a2bfdc0d344399af996447613e20c392a14ebc4825a593caf1be33`;
+  `/usr/bin/aether-repair` matches the source at SHA-256
   `a938009adf2bc9f5c5cc354937e52bb6cd880b9aff1990ff5c3b3ce578385f57`;
   `/usr/bin/aether-restore-ui` matches the source at SHA-256
   `aa09ef621d490606b55cb96ab05fd64a7fc3d686cdd0eef1ad7900c5aa4e134c`;
-  the menu entry and polkit policy match the repository. The build uses the
-  `grub-mkrescue` boot path with one default entry and direct kernel and
-  initramfs paths for BIOS and UEFI. The squashfs uses `xz` with the x86 BCJ
-  filter and 1 MiB blocks; its SHA-256 is
-  `55c6c777294ddf6e8e266e878b46dd5753713a6e6455f28c06a41e76082651a2`.
+  the update trust files, `/usr/share/aether-repair/models/model.gguf`
+  (491,400,032 bytes), `/usr/bin/vmtoolsd`, `/usr/lib/libvmtools.so.0` and the
+  menu entry are present. The extracted image root passed `dpkg --audit`
+  (empty, exit 0), `dpkg-query -W` (459 packages) and `apt-cache stats`
+  (`Total package names: 459`). In that extracted root, `aether-update check`
+  exited 0 over HTTPS with `state: up-to-date`, `packages: []`, channel
+  `development`, `automatic_installation: false` and
+  `automatic_restart: false`; the trust is development bootstrap trust only.
 - **Live UEFI automatic repair test:** a disposable copy of the 19 December
   ISO had a test-only initrd service injected (the release ISO does not contain it).
   The service corrupted `/etc/xdg/kscreenlockerrc` and `/usr/bin/dolphin`
@@ -152,8 +164,8 @@ graphics, VMXNET3 networking, HDA audio. Builds ran on 16 build CPUs.
   89 s from start to exit. Log:
   `/opt/aether/build/restore-live-test/run-kvm/serial.log`; status:
   `/opt/aether/build/restore-live-test/run-kvm/status`.
-- **Aether Restore desktop app live test (31 December 2026 rebuild, UEFI,
-  QEMU/KVM):** the published ISO (1,862,735,872 bytes, SHA-256
+- **Aether Restore desktop app live test (earlier 31 December 2026 rebuild,
+  UEFI, QEMU/KVM):** the earlier ISO (1,862,735,872 bytes, SHA-256
   `d4b885a5e9081d50200750bf73104cde7caa841d5804206b6b937f86eea77b0e`) includes
   `/usr/bin/aether-restore-ui`, the
   `org.aether.Restore.desktop` menu entry and the `org.aether.repair.manage`
@@ -171,9 +183,22 @@ graphics, VMXNET3 networking, HDA audio. Builds ran on 16 build CPUs.
   155 s. Log: `/opt/aether/build/restore-ui-live-test/run-kvm/serial.log`;
   status: `/opt/aether/build/restore-ui-live-test/run-kvm/status`. The
   saved-point menu action was covered by offline tests only.
-- `test-live-iso.py uefi` passed on the unmodified rebuilt ISO: boot to the
-  desktop and clean power off. Status:
-  `/opt/aether/build/live-test-uefi-20261231-025520/status`.
+- **Final update-client rebuild live UEFI test (31 December 2026, QEMU TCG,
+  baseline `qemu64`, OVMF):** `test-live-iso.py uefi` (run from a temporary
+  copy pointed at `aether-0.3-x86_64.iso`) booted the unmodified final ISO to
+  the Plasma desktop and powered off cleanly; the serial log contains
+  `AETHER_LIVE_SHUTDOWN_CLEAN` and `reboot: Power down`. Status:
+  `/opt/aether/build/live-test-uefi-20261231-064105/status`; log:
+  `/opt/aether/logs/desktop/live-test-update-server-final-uefi.log`. The
+  earlier rebuilt ISO status
+  `/opt/aether/build/live-test-uefi-20261231-025520/status` is historical.
+- **Final update-client rebuild live BIOS test (31 December 2026, QEMU TCG,
+  baseline `qemu64`, SeaBIOS):** `test-live-iso.py bios` (run from the same
+  temporary copy pointed at `aether-0.3-x86_64.iso`) booted the unmodified
+  final ISO to the Plasma desktop and powered off cleanly; the serial log
+  contains `AETHER_LIVE_SHUTDOWN_CLEAN` and `reboot: Power down`. Status:
+  `/opt/aether/build/live-test-bios-20261231-064731/status`; log:
+  `/opt/aether/logs/desktop/live-test-update-server-final-bios.log`.
 - Screenshots of the live desktop and the repaired status are in the
   [screenshot gallery](screenshots.md).
 - **Release ISO live regression:** `test-live-iso.py uefi` and
@@ -195,7 +220,8 @@ graphics, VMXNET3 networking, HDA audio. Builds ran on 16 build CPUs.
   restore points on live media affect only the disposable overlay session.
   Restore points cover only the critical file set; they do not remove
   installed applications, change the package database or touch user home
-  files. The 31 December rebuilds were not tested for BIOS boot.
+  files. The earlier 31 December rebuilds were not tested for BIOS boot; the
+  final update-client rebuild passed both UEFI and BIOS tests, recorded above.
 
 **Aether Server (off-line checks only — nothing built or booted)**
 

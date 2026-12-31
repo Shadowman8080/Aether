@@ -151,14 +151,18 @@ TUF metadata and package signatures. Installation requires approval, prepares a
 separate ext4 system copy with shared home directories, and uses a trial boot
 with fallback and health confirmation. It never restarts automatically.
 
-**Public release trust remains unconfigured.** No production signing keys are
-shipped. The package-migration tooling now builds an authoritative ownership
+**Production release trust remains unconfigured.** No production signing keys
+are shipped. The package-migration tooling builds an authoritative ownership
 and dependency manifest from real `.deb` payloads and can audit/migrate an
-offline root. Both image builders require a reviewed `AETHER_OWNERSHIP_MANIFEST` and run the
-fail-closed migration check before packing. The released 0.3.3 image passes
-that gate with manifest digest `c41de582…`. Core OS updates remain disabled
-because no repository or production trust is attached. Flatpak application
-sources are configured separately.
+offline root. The image builders require a reviewed `AETHER_OWNERSHIP_MANIFEST`
+and run the fail-closed migration check before packing. The published
+`0.3.3-dev.20261129` image (rebuilt 31 December 2026) passes that gate with
+459 packages and manifest digest
+`ce0433c94d321116d7515f7aba8f6da78138fe1581097374f70c5d5045831435`.
+It includes the signed update client with development bootstrap trust and
+checks `https://updates.aetherlinux.org/aether`; production trust is not
+configured, no apt repository is attached, and the development timestamp needs
+manual refresh. Flatpak application sources are configured separately.
 
 See [update implementation](../src/updates/README.md),
 [operator key setup](../src/updates/LOCAL-KEY-SETUP.md) and the
@@ -195,8 +199,10 @@ These are architectural gaps, not just missing features:
 - **`/boot` is unencrypted.** LUKS2 covers the root filesystem only. The
   encrypted-root chain has virtual-machine lab evidence; it does not encrypt
   the EFI system partition or `/boot`.
-- **No deployed repository.** The installed update and recovery tooling is tested,
-  but production trust and repository infrastructure remain unconfigured.
+- **Development update repository only.** The signed update client and
+  development repository are configured with bootstrap trust, but production
+  trust, independent key custody and an automated timestamp refresh remain
+  unconfigured.
 - **Device hardware is source-built, not hardware-tested.** The plug-and-play
   layer (udev policy, the Aether Devices manager, hotplug notifications and the
   extra kernel driver classes) is implemented but has not been compiled into an

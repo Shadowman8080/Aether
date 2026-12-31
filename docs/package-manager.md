@@ -5,14 +5,19 @@ Plasma Discover are compiled from pinned upstream sources and installed into the
 same `apt-root` that becomes the live image. The 456-package database is
 written by dpkg itself, not by a script that imitates one.
 
-> **Update (31 December 2026):** the current `apt-root` now has **457 packages**
-> (the 456 base packages plus `aether-updates 0.3.3-2aether1`) and verifies the
-> signed development repository at `https://updates.aetherlinux.org/aether`.
-> See [`build/AETHER-UPDATE-POLICY.md`](../build/AETHER-UPDATE-POLICY.md) and
+> **Update (31 December 2026):** the current `apt-root` has **459 packages**
+> (the 456 base packages plus `aether-updates 0.3.3-2aether1`,
+> `aether-repair 1.0-1aether1` and `aether-vmware-desktop 13.1.0-1aether1`;
+> `aether-runtime` is upgraded to `1.0-2aether1`). Its ownership gate passes
+> with manifest digest
+> `ce0433c94d321116d7515f7aba8f6da78138fe1581097374f70c5d5045831435`, and it
+> verifies the signed development repository at
+> `https://updates.aetherlinux.org/aether` with development bootstrap trust
+> only. The published `0.3.3-dev.20261129` ISO (rebuilt 31 December 2026) is
+> built from this root and includes the updater. See
+> [`build/AETHER-UPDATE-POLICY.md`](../build/AETHER-UPDATE-POLICY.md) and
 > [`build/desktop/updates/README.md`](../build/desktop/updates/README.md). The
-> verification section below records the earlier 456-package base check; the
-> currently published ISO must be rebuilt from the updated root before it can
-> use the updater.
+> verification section below records the earlier 456-package base check.
 
 This page records what was built, how, what was verified, and what remains
 unfinished. It is deliberately narrower than the rest of Aether's documentation:
@@ -56,7 +61,7 @@ $ dpkg --audit
 (no output, exit 0)
 
 $ dpkg-query -f '${Package}\n' -W | wc -l
-456
+459
 
 $ apt-get check
 Reading package lists...
@@ -64,7 +69,7 @@ Building dependency tree...
 (exit 0)
 
 $ apt-cache stats
-Total package names: 456
+Total package names: 459
 
 $ /usr/libexec/packagekitd --version
 Version 1.4.0
@@ -75,7 +80,7 @@ discover 6.7.4
 
 `apt-get`, `dpkg`, `packagekitd`, `plasma-discover` and
 `libpk_backend_apt.so` are all present in the built ISO's squashfs, and the
-squashfs's `/var/lib/dpkg/status` contains 456 package records. The image was
+squashfs's `/var/lib/dpkg/status` contains 459 package records. The image was
 built by `build/apt/iso/build-package-manager-iso.sh` after
 `package_migration.py check` passed with `unowned_critical: []`.
 
@@ -131,8 +136,9 @@ its own files and install local `.deb` files it has verified.
   window was built and launches, but the store was not exercised against a
   remote catalog.
 - No maintainer scripts are shipped in the chain packages.
-- The database is 456 packages covering the source-built desktop; it is not yet
-  the complete universe of every file in the image.
+- The 456 base packages cover the source-built desktop; the current 459-package
+  image database adds the updater, repair/restore and VMware desktop packages.
+  It is not yet the complete universe of every file in the image.
 
 ## Reproducing
 

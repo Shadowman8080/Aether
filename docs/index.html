@@ -54,7 +54,7 @@
         <p class="lede">Aether is an independent x86_64 Linux desktop built on KDE Plasma, with a signed UEFI boot chain, LUKS2 encrypted storage and an assistant that runs on your machine.</p>
         <div class="hero-actions">
           <a class="button button-primary" data-release-link="iso" href="https://github.com/Shadowman8080/Aether/releases/download/0.3.3-dev.20261129/aether-0.3-x86_64.iso">
-            Download ISO <span class="button-note" data-release-size="iso">1.73 GiB</span>
+            Download ISO <span class="button-note" data-release-size="iso">1.76 GiB</span>
           </a>
           <a class="button button-ghost" href="https://github.com/Shadowman8080/Aether">View source <span aria-hidden="true">↗</span></a>
         </div>
@@ -248,7 +248,7 @@
           <ol class="steps">
             <li>
               <span class="step-number">01</span>
-              <div><strong>Download the ISO</strong><p>Get the <span data-release-size="iso">1.73 GiB</span> image and the matching <code>SHA256SUMS</code> from the release.</p></div>
+              <div><strong>Download the ISO</strong><p>Get the <span data-release-size="iso">1.76 GiB</span> image and the matching <code>SHA256SUMS</code> from the release.</p></div>
             </li>
             <li>
               <span class="step-number">02</span>
@@ -271,7 +271,7 @@
 
           <a class="download-row" data-release-link="iso" data-release-row="iso" href="https://github.com/Shadowman8080/Aether/releases/download/0.3.3-dev.20261129/aether-0.3-x86_64.iso">
             <span class="file-icon" aria-hidden="true">ISO</span>
-            <span><strong>Aether desktop ISO</strong><small>x86_64 · <span data-release-size="iso">1.73 GiB</span></small></span>
+            <span><strong>Aether desktop ISO</strong><small>x86_64 · <span data-release-size="iso">1.76 GiB</span></small></span>
             <span class="row-arrow" aria-hidden="true">↓</span>
           </a>
           <a class="download-row" data-release-link="checksums" href="https://github.com/Shadowman8080/Aether/releases/download/0.3.3-dev.20261129/SHA256SUMS">
@@ -281,8 +281,8 @@
           </a>
 
           <div class="checksum" data-release-checksum-block>
-            <div class="checksum-head"><span>ISO SHA-256</span><button type="button" data-copy="d4b885a5e9081d50200750bf73104cde7caa841d5804206b6b937f86eea77b0e" data-release-copy>Copy</button></div>
-            <code data-release-checksum>d4b885a5e9081d50200750bf73104cde7caa841d5804206b6b937f86eea77b0e</code>
+            <div class="checksum-head"><span>ISO SHA-256</span><button type="button" data-copy="36192ee76154cf01258e9500de8d1c8b909b2be11dd1fd279ea5dfaadceb8c8e" data-release-copy>Copy</button></div>
+            <code data-release-checksum>36192ee76154cf01258e9500de8d1c8b909b2be11dd1fd279ea5dfaadceb8c8e</code>
           </div>
 
           <p class="panel-note">Downloads are served by GitHub Releases. No account is required.</p>
@@ -299,7 +299,7 @@
           <li><strong>Physical hardware is not certified.</strong> Secure Boot and encrypted-root evidence comes from virtual machines.</li>
           <li><strong>UEFI graphical output is not confirmed.</strong> Use BIOS for this snapshot; the signed UEFI chain was checked separately.</li>
           <li><strong><code>/boot</code> is not encrypted.</strong> LUKS2 currently covers the root filesystem.</li>
-          <li><strong>No production update feed.</strong> The update tooling exists, but public release trust is not configured.</li>
+          <li><strong>Development update feed only.</strong> The image carries development bootstrap trust for updates.aetherlinux.org; production release trust is not configured.</li>
         </ul>
       </aside>
     </section>

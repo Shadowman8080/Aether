@@ -67,8 +67,10 @@ These are documented on purpose. They are not discoveries.
   and production Secure Boot revocation/rotation has not been tested. A
   disposable OVMF lab fixture exercises signed dbx and SBAT revocation using
   test keys; it is not a production key or update process.
-- The object-storage bucket used during development is **private development
-  storage**, not a production update repository, and its token has expired.
+- The object-storage bucket used by the development update service is **private
+  development storage**, not a production update repository. Its upload
+  credential stays outside images and the repository; the development update
+  trust keys are bootstrap-only and not production custody.
 
 ### Exposure
 

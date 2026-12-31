@@ -15,7 +15,7 @@ Built on the 0.3 tree (`BASE=/opt/aether`):
 
 | ISO | Bytes | Notes |
 | --- | --- | --- |
-| `aether-0.3-x86_64.iso` | 1,862,735,872 | published asset: desktop + package manager + Aether Repair + system restore + Aether Restore desktop app + open-vm-tools userspace, rebuilt 2026-12-31 by `../../desktop/scripts/build-desktop-iso.sh` |
+| `aether-0.3-x86_64.iso` | 1,886,269,440 | published asset: desktop + package manager + Aether Repair + system restore + Aether Restore desktop app + open-vm-tools userspace + signed Aether update client (development trust), rebuilt 2026-12-31 from `apt-root` by `build-package-manager-iso.sh` with image GRUB BIOS/UEFI modules |
 | `aether-0.3-x86_64-unified.iso` | 1,987,491,840 | desktop + Nimbrel AI + Vector + package manager |
 
 The unified image is deliberately under GitHub Releases' 2 GiB per-asset cap
@@ -24,7 +24,7 @@ The unified image is deliberately under GitHub Releases' 2 GiB per-asset cap
 `aether-0.3-x86_64.iso`:
 
 ```
-sha256 d4b885a5e9081d50200750bf73104cde7caa841d5804206b6b937f86eea77b0e
+sha256 36192ee76154cf01258e9500de8d1c8b909b2be11dd1fd279ea5dfaadceb8c8e
 ```
 
 `aether-0.3-x86_64-unified.iso`:
@@ -54,6 +54,18 @@ intentionally invalidates older synthetic-database build commands; a development
 image with an unmigrated database must not be presented as update-enabled. The
 released 0.3.3 ISO was packed through this gate; the older 0.3.2 snapshot
 predates it and remains labeled as requiring migration.
+
+The 31 December 2026 `apt-root` rebuild used manifest
+`/home/don/aether-recover/ownership-manifest-iso.json` (459 packages, digest
+`ce0433c94d321116d7515f7aba8f6da78138fe1581097374f70c5d5045831435`). Its
+embedded squashfs SHA-256 is
+`54447430d60e23cccedfa66afc115d6edeb4d092ab74502237f7c8688395442c`.
+`build-package-manager-iso.sh` runs in a private mount namespace with
+`apt-root/usr/lib/grub` bind-mounted and uses the image's `grub-mkrescue`, so
+the ISO has both BIOS and UEFI El Torito boot images. The extracted image root
+passed `dpkg --audit`, `dpkg-query -W` (459 packages), `apt-cache stats`
+(`Total package names: 459`) and `aether-update check` (`state: up-to-date`,
+0 pending packages, development channel, development bootstrap trust only).
 
 Each script writes its transcript to `$BASE/logs/apt/NNN-*.log`.
 

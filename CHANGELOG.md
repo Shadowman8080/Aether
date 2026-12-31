@@ -9,6 +9,75 @@ Newest changes come first. Release assets and old notes are on the
 for the current image is in the [0.3.3 release record](docs/release-20261129.md)
 and the [verification record](docs/verification.md).
 
+## 2026-12-31 — Rebuild of `0.3.3-dev.20261129` (published)
+
+This rebuild replaces the 22 December ISO on the existing
+`0.3.3-dev.20261129` release.
+
+Published assets:
+
+- `aether-0.3-x86_64.iso` — 1,862,735,872 bytes, SHA-256
+  `5cd811b9c0ff9549fa501cdfca62b2abbae9f9782a7973a32d0b5b4fcd2fdbab`
+- `SHA256SUMS` — checksums for the ISO
+
+Added:
+
+- **Aether System Restore** in Aether Repair. `aether-repair snapshot` saves a
+  restore point of the critical files; `aether-repair restore` asks the local
+  Qwen2.5 0.5B model to choose a verified restore point, with a rule-based
+  fallback to the newest healthy point. `aether-repair restore --point ID`
+  restores one named point without the model. Automatic points are written
+  around repairs and restores and when the healthy critical-file fingerprint
+  changes; the newest 5 automatic points are kept and manual points stay.
+  Every point is verified against its manifest and every source digest before
+  any file changes; points do not remove applications, change the package
+  database or touch home files. (`2e5099d`)
+- Restore point documentation in `docs/repair.md`, `src/repair/README.md`, the
+  build mirror and the docs hub. (`2e5099d`)
+- Added eight repair tests for restore points, validation and the restore CLI;
+  the repair suite now has 41 tests.
+
+Changed:
+
+- The published ISO is 1,862,735,872 bytes. That is 284,747,776 bytes under the
+  2 GiB release file limit. Its embedded squashfs SHA-256 is
+  `13b7bae30b7617b1c7875c19fb2c3d4024a95e80048ad33b44e7d48483cb9a82`.
+- `/usr/bin/aether-repair` in the ISO matches the source at SHA-256
+  `a938009adf2bc9f5c5cc354937e52bb6cd880b9aff1990ff5c3b3ce578385f57`.
+
+Verified on the rebuilt ISO:
+
+- Native chroot planner check with the bundled gateway and local Qwen2.5 0.5B
+  Instruct (Q4_K_M) model: with one healthy restore point and a modified
+  `/etc/xdg/krunnerrc`, the model replied with `restore_point` plus a redundant
+  `restore_file`. Validation kept the restore point, `aether-repair restore`
+  recorded `outcome: restored`, `planner: ai`, `ai_used: true`, no issues
+  after, and the file matched baseline. Log:
+  `/opt/aether/logs/desktop/ai-restore-check-20261231.log`.
+- **Live UEFI restore test (QEMU/KVM):** a disposable copy with a test-only
+  initrd service created a manual restore point, corrupted
+  `/etc/xdg/kscreenlockerrc` and `/usr/bin/dolphin`, then ran
+  `aether-repair restore --offline --json`. The local model chose
+  `restore_point`; the recorded result was `outcome: restored`, `planner: ai`,
+  `ai.used: true`; one `restore_point` action from `source: ai` restored 44
+  files. Safety and after-restore points were recorded, both files matched
+  baseline size, SHA-256 and mode, the final offline check was healthy,
+  `aether-repair.timer`, `aether-repair-ai.socket` and LightDM were active,
+  Plasma started, and shutdown printed `AETHER_LIVE_SHUTDOWN_CLEAN`. The
+  restore step took 69 s and the QEMU run 89 s. The test service is not in the
+  release ISO. Log: `/opt/aether/build/restore-live-test/run-kvm/serial.log`.
+- `build/desktop/scripts/test-live-iso.py uefi` passed on the unmodified ISO:
+  boot to the desktop and clean power off. Status:
+  `/opt/aether/build/live-test-uefi-20261231-021000/status`.
+- Not tested on this rebuild: BIOS boot and physical hardware.
+
+Documentation:
+
+- Updated the ISO size and hash in `README.md`, the release record,
+  `docs/release.json`, `docs/index.html`, `build/apt/iso/README.md` and the
+  verification record; added system restore to the website recovery feature
+  text and the GitHub release notes.
+
 ## 2026-12-22 — Rebuild of `0.3.3-dev.20261129` (published)
 
 This rebuild replaces the 16 December ISO on the existing

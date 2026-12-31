@@ -10,17 +10,19 @@ Discover 6.7.4 are compiled from pinned upstream sources and installed into the
 image; dpkg itself owns the **456-package** database. `apt-get`, `dpkg`,
 `apt-cache`, `packagekitd` and `plasma-discover` all run in the live session.
 The release ISO is `aether-0.3-x86_64.iso`, SHA-256
-`27de5d18cb43835ced1feb5d2f3beb2a8daad68333eae743360cc75ce8996818`
-([release notes](docs/release-20261129.md)). The 22 December 2026 rebuild adds
-**Aether Repair**, switches the ISO build to the `grub-mkrescue` boot path and
-`xz` BCJ compression, and fixes the non-root `aether-repair check` and the
-healthy summary. It keeps source-built open-vm-tools userspace, the installer
+`5cd811b9c0ff9549fa501cdfca62b2abbae9f9782a7973a32d0b5b4fcd2fdbab`
+([release notes](docs/release-20261129.md)). The 31 December 2026 rebuild adds
+**Aether System Restore** to Aether Repair: saved restore points of the
+critical files can be applied with the local AI planner or a named point. It
+keeps the `grub-mkrescue` boot path, `xz` BCJ compression, the non-root
+`aether-repair check` fix, source-built open-vm-tools userspace, the installer
 sized to the screen and the **Try or Install Aether** desktop icon.
 
 **Aether Repair** checks critical desktop files, services and boot files. The
-local Qwen2.5 0.5B model picks a repair from a fixed catalog on a root-only
-socket, and a rule-based safety net applies any repair the model misses
-([automatic repair](docs/repair.md), [verification](docs/verification.md)).
+local Qwen2.5 0.5B model picks a repair or restore point from a fixed catalog
+on a root-only socket, and a rule-based safety net applies any repair the model
+misses ([automatic repair and system restore](docs/repair.md),
+[verification](docs/verification.md)).
 
 **Still true from earlier snapshots:** Beam and Pilot are implemented and
 unit-tested in source, but no published image contains them; public OS update

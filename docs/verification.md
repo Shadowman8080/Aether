@@ -62,31 +62,43 @@ graphics, VMXNET3 networking, HDA audio. Builds ran on 16 build CPUs.
 - Confirmed **no listening TCP port** is opened for AI; the path is Unix
   sockets only.
 
-**Aether Repair (verified on the 0.3 live ISO, 2026-12-19)**
+**Aether Repair and System Restore (verified on the 0.3 live ISO, 2026-12-19; updated 2026-12-31)**
 
-- `python3 src/repair/test_repair.py` runs **33 offline unit tests** and passes.
+- `python3 src/repair/test_repair.py` runs **41 offline unit tests** and passes.
   They cover baseline validation, tampered-store refusal, the rule fallback
   and AI safety net, dropping issues that have no catalog repair action,
   skipping files a non-root check cannot read, the healthy summary, symlink
   restores, dry-run, cooldown, CLI exit codes, gateway request validation and
-  response schema bounds.
+  response schema bounds. The new tests cover restore point capture and
+  pruning, tampered point refusal, restore-point schema bounds, AI restore
+  validation and the restore CLI exit codes.
 - Native chroot planner checks used the bundled engine and local Qwen2.5 0.5B
   Instruct (Q4_K_M) model with real replies. Four synthetic reports (two
   modified files, a failed LightDM unit, a missing config with a broken
   display-manager link, and a mixed report) returned valid constrained JSON
   with `planner: ai`. JSON-schema constrained decoding keeps the model inside
   the catalog actions, reported file ids and allowed units.
+- A native chroot restore planner check on 2026-12-31 used the bundled gateway
+  and local Qwen2.5 0.5B Instruct (Q4_K_M) model inside the image root. The
+  report had one healthy restore point and a modified
+  `/etc/xdg/krunnerrc`. The model replied with `restore_point` plus a redundant
+  `restore_file`; validation dropped the extra file action.
+  `aether-repair restore` recorded `outcome: restored`, `planner: ai`,
+  `ai_used: true`, one `restore_point` action, no issues after, and
+  `/etc/xdg/krunnerrc` matched the baseline. Its log is
+  `/opt/aether/logs/desktop/ai-restore-check-20261231.log`.
 - The release ISO is
-  `/opt/aether/images/aether-0.3-x86_64-desktop.iso`, 1,862,727,680 bytes,
-  SHA-256 `27de5d18cb43835ced1feb5d2f3beb2a8daad68333eae743360cc75ce8996818`.
-  It is under the 2 GiB release file limit with 284,755,968 bytes of margin.
-  The 22 December 2026 rebuild includes the non-root check and healthy-summary
-  fixes; its `/usr/bin/aether-repair` matches the source at SHA-256
-  `0f7497eafeccd0e1ad0ce9c3d421c07650cb91b20e555293875eb9752049364c`. The build
-  uses the `grub-mkrescue` boot path with one default entry and direct kernel
-  and initramfs paths for BIOS and UEFI. The squashfs uses `xz` with the x86
-  BCJ filter and 1 MiB blocks; its SHA-256 is
-  `da878dbfac0d04a97609e22b8730bbec3db6d2be3a2d00ec55e9ae69fa8b3990`.
+  `/opt/aether/images/aether-0.3-x86_64-desktop.iso`, 1,862,735,872 bytes,
+  SHA-256 `5cd811b9c0ff9549fa501cdfca62b2abbae9f9782a7973a32d0b5b4fcd2fdbab`.
+  It is under the 2 GiB release file limit with 284,747,776 bytes of margin.
+  The 31 December 2026 rebuild adds system restore; its `/usr/bin/aether-repair`
+  matches the source at SHA-256
+  `a938009adf2bc9f5c5cc354937e52bb6cd880b9aff1990ff5c3b3ce578385f57` and its
+  documentation matches the updated `README.md`. The build uses the
+  `grub-mkrescue` boot path with one default entry and direct kernel and
+  initramfs paths for BIOS and UEFI. The squashfs uses `xz` with the x86 BCJ
+  filter and 1 MiB blocks; its SHA-256 is
+  `13b7bae30b7617b1c7875c19fb2c3d4024a95e80048ad33b44e7d48483cb9a82`.
 - **Live UEFI automatic repair test:** a disposable copy of the 19 December
   ISO had a test-only initrd service injected (the release ISO does not contain it).
   The service corrupted `/etc/xdg/kscreenlockerrc` and `/usr/bin/dolphin`
@@ -113,6 +125,29 @@ graphics, VMXNET3 networking, HDA audio. Builds ran on 16 build CPUs.
   problems were found.` and `Result: healthy`. Shutdown printed
   `AETHER_LIVE_SHUTDOWN_CLEAN`. Its log is
   `/opt/aether/build/shot-release-20261222-100034/serial.log`.
+- **Live restore test (31 December 2026 rebuild, UEFI, QEMU/KVM):** a
+  disposable copy of the new ISO had a test-only initrd service injected (the
+  release ISO does not contain it). The service ran `aether-repair snapshot
+  --offline --json`, which created restore point
+  `20261231T091012752511-74cd16b9`. It then corrupted `/etc/xdg/kscreenlockerrc`
+  and `/usr/bin/dolphin`. `aether-repair restore --list --json` returned one
+  point. The real `aether-repair restore --offline --json` ran as root through
+  systemd and the socket-activated local AI service; the restore step took
+  69 s. The recorded result was `outcome: restored`, `planner: ai`, model
+  `Qwen2.5 0.5B Instruct (Q4_K_M)`, `ai.used: true`, `ai.error: null`,
+  `healthy: true`, with one `restore_point` action from `source: ai` that
+  restored 44 files from the manual point. Safety point
+  `20261231T091120022852-54946900` and after-restore point
+  `20261231T091121766537-25128497` were recorded. Both damaged files matched
+  baseline size, SHA-256 and mode (644 and 755); `aether-repair check
+  --offline --json` exited 0 with `healthy: true`; `last-restore.json`
+  recorded `outcome: restored` and `healthy: true`; three points existed;
+  `aether-repair.timer`, `aether-repair-ai.socket` and `lightdm.service` were
+  active; `plasmashell` ran for the live user; shutdown printed
+  `AETHER_LIVE_SHUTDOWN_CLEAN` and `reboot: Power down`. The QEMU run took
+  89 s from start to exit. Log:
+  `/opt/aether/build/restore-live-test/run-kvm/serial.log`; status:
+  `/opt/aether/build/restore-live-test/run-kvm/status`.
 - Screenshots of the live desktop and the repaired status are in the
   [screenshot gallery](screenshots.md).
 - **Release ISO live regression:** `test-live-iso.py uefi` and
@@ -120,14 +155,21 @@ graphics, VMXNET3 networking, HDA audio. Builds ran on 16 build CPUs.
   Plasma desktop, opened Konsole and powered off with
   `AETHER_LIVE_SHUTDOWN_CLEAN`. The BIOS run also printed `reboot: Power down`.
   On the 22 December rebuild, `test-live-iso.py uefi` passed the same flow; its
-  status is `/opt/aether/build/live-test-uefi-20261222-100940/status`.
+  status is `/opt/aether/build/live-test-uefi-20261222-100940/status`. On the
+  31 December rebuild, `test-live-iso.py uefi` passed the same flow under QEMU
+  TCG; its status is
+  `/opt/aether/build/live-test-uefi-20261231-021000/status`.
 - `systemd-analyze verify` passes for the four repair units (the only output
   is from pre-existing CUPS and Avahi legacy socket paths).
-- Limits: these results come from QEMU TCG with a baseline `qemu64` CPU, not
-  physical hardware. Under TCG the model planner took about four minutes; no
-  speed claim is made for physical machines. An installed-disk boot of the
-  new ISO was not tested, and repairs on live media only affect the disposable
-  overlay session.
+- Limits: the repair tests and `test-live-iso.py` runs used QEMU TCG with a
+  baseline `qemu64` CPU; the 31 December live restore test used QEMU/KVM. No
+  result is from physical hardware, and no speed claim is made for physical
+  machines (the earlier TCG model planner took about four minutes). An
+  installed-disk boot of the new ISO was not tested. Repairs and restore
+  points on live media affect only the disposable overlay session. Restore
+  points cover only the critical file set; they do not remove installed
+  applications, change the package database or touch user home files. The
+  31 December rebuild was not tested for BIOS boot.
 
 **Aether Server (off-line checks only — nothing built or booted)**
 

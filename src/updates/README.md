@@ -6,10 +6,10 @@ development update server at `https://updates.aetherlinux.org/aether`
 package-signing key; no production release keys have been created. See
 [local key setup](LOCAL-KEY-SETUP.md) and
 [the development trust notes](../../build/desktop/updates/README.md).
-The published `0.3.3-dev.20261129` ISO (rebuilt on 31 December 2026) is built
-from the migrated 459-package root and includes the updater package with the
-pinned development trust. Production release keys are still not created;
-development trust is bootstrap only.
+The published `0.3.3-dev.20261129` ISO (rebuilt on 1 January 2027 from the
+migrated 459-package root) includes the updater package with the pinned
+development trust. Production release keys are still not created; development
+trust is bootstrap only.
 
 ## What exists
 

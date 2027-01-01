@@ -13,8 +13,9 @@ written by dpkg itself, not by a script that imitates one.
 > `ce0433c94d321116d7515f7aba8f6da78138fe1581097374f70c5d5045831435`, and it
 > verifies the signed development repository at
 > `https://updates.aetherlinux.org/aether` with development bootstrap trust
-> only. The published `0.3.3-dev.20261129` ISO (rebuilt 31 December 2026) is
-> built from this root and includes the updater. See
+> only. The published `0.3.3-dev.20261129` ISO (rebuilt 1 January 2027 from the
+> 31 December 2026 root) is built from this root and includes the updater and
+> the rebuilt installer. See
 > [`build/AETHER-UPDATE-POLICY.md`](../build/AETHER-UPDATE-POLICY.md) and
 > [`build/desktop/updates/README.md`](../build/desktop/updates/README.md). The
 > verification section below records the earlier 456-package base check.

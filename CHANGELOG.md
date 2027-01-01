@@ -9,6 +9,161 @@ Newest changes come first. Release assets and old notes are on the
 for the current image is in the [0.3.3 release record](docs/release-20261129.md)
 and the [verification record](docs/verification.md).
 
+## 2027-01-01 — Rebuild of `0.3.3-dev.20261129` with manual partitioning and reformat warnings (published)
+
+This rebuild replaces the earlier 31 December ISO on the existing
+`0.3.3-dev.20261129` release. It includes the live-ISO fixes below.
+
+Published assets:
+
+- `aether-0.3-x86_64.iso` — 2,138,302,464 bytes, SHA-256
+  `470bff297eb33348eff7901146b25e6b808b73bd995cafc145ffcd2dadc94b1d`
+  (9,181,184 bytes under the 2 GiB release file limit)
+- `SHA256SUMS` — 88 bytes, checksum for the ISO
+
+Changed:
+
+- **Disk setup like Ubuntu's installer.** The disk page now offers **Erase disk
+  and install Aether** and **Manual partitioning**. Manual partitioning shows
+  the selected disk's partition table and lets the user create a new GPT or MBR
+  partition table, add, edit and delete partitions, choose the filesystem
+  (Ext4, Ext3, Ext2, Swap, FAT32 for the EFI system partition, or a 1 MiB BIOS
+  boot partition) and mount point (`/`, `/boot`, `/boot/efi`), keep an existing
+  EFI partition without formatting, and format existing or new partitions in
+  free space. `src/desktop/installer/main.cpp` and
+  `build/desktop/installer/main.cpp` are identical copies.
+- **Reformat warnings.** The review page shows an orange warning that lists
+  each disk or partition that will be formatted or deleted. The final
+  confirmation dialog, shown after the exact `ERASE /dev/...` text is entered,
+  warns that the disk is about to be reformatted and that the data cannot be
+  recovered. New partition table and partition delete dialogs also warn before
+  they change the plan, and the progress page and backend messages state that
+  data on the formatted partitions is erased.
+- **Installer backend.** `aether-installer-backend` accepts `mode: manual` with
+  the partition plan and applies it only after all validation succeeds. It
+  preserves kept partitions, sets the `AETHER_ROOT` label used by the signed
+  UKI and the fixed root PARTUUID, writes fstab entries for the chosen root,
+  `/boot`, `/boot/efi` and swap partitions, and keeps the automatic layout when
+  no manual plan is given. The automatic path now defines `AETHER_EFI_LABEL`
+  (the source previously raised `NameError` at the FAT formatting step). The
+  root copy now excludes the `/boot/efi` directory, so a live image whose
+  `/boot/efi` is owned by another uid no longer fails with `tar: Cannot change
+  ownership` on the FAT EFI partition. Tool lookup also searches `/usr/sbin`
+  and the other standard tool directories when `pkexec` supplies a minimal
+  `PATH`. The legacy BIOS path installs GRUB for `i386-pc` with the discovered
+  absolute tool path, runs `/usr/sbin/grub-mkconfig` inside the new system, and
+  adds the serial console only when GRUB finds a serial port; it points to the
+  kernel relative to a separate `/boot` partition when one exists.
+- **Signed Secure Boot assets in the ISO.** The local image roots carried older
+  `usr/share/aether/secureboot` files whose shim failed signature verification
+  and whose UKI still used a fixed root PARTUUID. The rebuilt ISO uses the
+  current signed assets from `build/desktop/assets/usr/share/aether/secureboot`;
+  the UKI boots the root by `LABEL=AETHER_ROOT` and finds an encrypted root by
+  `LABEL=AETHER_CRYPT`.
+- **Pre-flight size and EFI checks.** Before any disk change, the backend and
+  the GUI reject a root partition smaller than 12 GiB, a `/boot` partition
+  smaller than 256 MiB, a new or reformatted EFI system partition smaller than
+  64 MiB, a formatted ext2/ext3/ext4 partition smaller than 16 MiB, and more
+  than one partition that uses the remaining space. A kept `/boot/efi`
+  partition must be a FAT32 EFI system partition; a FAT32 data partition that
+  is not an EFI system partition must be formatted before it can be used as
+  `/boot/efi`. The GUI reserves the 1 MiB BIOS boot partition that the backend
+  adds automatically for a new GPT table on legacy BIOS. The review page and
+  final confirmation dialog now state that a new partition table erases the
+  whole disk.
+- **Disk page edits survive Back.** Returning to the disk page no longer reloads
+  the disk list and discards a manual partition plan; the Refresh button reloads
+  the disks.
+- **Published release records.** `docs/release.json`, `docs/index.html`,
+  `docs/release-20261129.md`, `docs/verification.md`, `README.md`,
+  `docs/getting-started.md` and `build/apt/iso/README.md` now record this
+  rebuild. The GitHub release title, notes and assets were updated with the new
+  ISO size, hash and test results.
+
+Verified on 2027-01-01 with the locally rebuilt ISO (2,138,302,464 bytes,
+SHA-256 `470bff297eb33348eff7901146b25e6b808b73bd995cafc145ffcd2dadc94b1d`):
+
+- `build/desktop/scripts/test-installer-manual.sh` passed against the desktop
+  image root (`AETHER_TEST_ROOT=/opt/aether/desktop-system`): a kept EFI
+  partition kept its filesystem UUID, an existing root partition was
+  reformatted with label `AETHER_ROOT` and PARTUUID
+  `4d930fbf-d515-4033-8860-36586b69500b`, a deleted partition was replaced by a
+  new swap partition in its space, fstab and signed UEFI files were correct
+  (including `sbverify`), and an invalid plan was rejected before the disk
+  changed.
+- Pre-flight checks rejected an undersized new EFI partition (32 MiB), `/boot`
+  partition (64 MiB), root partition (4 GiB) and ext4 data partition (8 MiB),
+  two partitions that used the remaining space, and a kept FAT32 partition that
+  was not an EFI system partition. Each plan failed before the disk was changed.
+- The `apt-root` source of the squashfs passed `dpkg --audit` (empty, exit 0)
+  and `dpkg-query -W` lists 459 packages. The squashfs uses `zstd` with 1 MiB
+  blocks and its SHA-256 matches the embedded copy in the ISO.
+- `build/desktop/scripts/test-installer-backend.sh` with
+  `AETHER_TEST_UEFI=1` passed the automatic layout against an image root after
+  the signed Secure Boot files were refreshed (`INSTALLER_UEFI_PASS`,
+  `INSTALLER_BACKEND_PASS`).
+- Manual legacy BIOS plans passed on disposable 20 GiB disk images: a new GPT
+  layout with BIOS boot, `/boot`, swap and `/` (GRUB `i386-pc` installed, GRUB
+  config, kernel, modules, fstab and boot sector checked) and a new MBR layout
+  with swap and `/`.
+- The ISO squashfs (SHA-256
+  `be34744fea22d7b0c7693ec78d631586aa2e8d7fc255488fccc787f38d3d2659`)
+  contains the rebuilt installer (SHA-256
+  `38cc5aba227a24d4f1703332dfca4074dbbed98a5de35312b8ae78d1279b0580`), the
+  backend (SHA-256
+  `e64fb9e0ad9f6587323b5be50f248f36b1cd8d5c222287eb6ad4485bd99a5046`), the
+  updated policy text and signed shim, GRUB and UKI files that pass `sbverify`
+  with `db.crt`. The live GRUB configuration has the conditional serial console.
+- VMware Workstation booted the new ISO to the Aether live desktop with the
+  **Try Aether** / **Install Aether** dialog (checked in a window screenshot).
+- The installer built with CMake/Ninja in the desktop build root. Offscreen
+  screenshots of the disk setup page, manual partition table, review page with
+  the reformat warning and manual review page were rendered and checked.
+
+Not verified on this ISO: clicking through the installer in the booted VM (the
+host provides no guest input for the wizard), booting an installed UEFI or BIOS
+system from the new ISO, partition resizing, and installing alongside another
+operating system.
+
+## 2027-01-01 — Live-ISO fixes: no-serial boot and VMware display autofit (published in the 1 January rebuild)
+
+These changes are in the source tree and in the 1 January 2027 rebuild.
+
+Fixed:
+
+- **Live ISO boot on machines without a serial port.** The live GRUB
+  configuration now adds `console=ttyS0` only when GRUB finds a serial port.
+  Before, `console=ttyS0` came last on a machine with no serial port, so
+  `/dev/console` pointed at a missing device, LightDM's pre-start write failed,
+  and the live media stopped at a text login.
+  `build/desktop/scripts/build-desktop-iso.sh` and
+  `build/apt/iso/build-package-manager-iso.sh` write the conditional
+  configuration.
+- **VMware display autofit.** KScreen's KDED daemon re-applied its stored
+  1280x800 mode 2-10 seconds after open-vm-tools set the resolution to fit the
+  VMware window. `build/desktop/scripts/configure-vmware-desktop.py` now writes
+  `/etc/xdg/kded5rc` with `[Module-kscreen] autoload=false`, and the image root
+  used for the local rebuild has the same file. The KScreen backend service
+  and display tools are unchanged, but the daemon that restores saved display
+  layouts on X11 no longer auto-starts. Wayland sessions are not affected
+  because KWin manages outputs there.
+
+Verified in VMware Workstation on 2027-01-01 with the locally rebuilt ISO
+(2,123,368,448 bytes, SHA-256
+`419f22584281e7057c48af8a59d6d7abd8db71ef09a313c192866caebcf7d75f`):
+
+- The live desktop booted without a serial port. The host log showed VMware
+  Tools version 13344 type 4, `toolbox-dnd` 13.1.0.0.25218885 and
+  `guestInfo.detailed.data`.
+- VMware sent `Resolution_Set 1718 920`; the guest changed from 1280x800 to
+  1718x920 once and stayed there. The Aether desktop filled the VM window.
+- On a diagnostic boot of the same image content (before the KScreen setting),
+  `aether-vmware-tools` reported all components present, `vmtoolsd.service`
+  and `vmware-vmblock.service` active, and the X11 user daemon running.
+
+Not verified on this ISO: dragging the VMware window to a new size, clipboard
+and drag-and-drop, display-setting tools, and installed-system behavior.
+
 ## 2026-12-31 — Rebuild of `0.3.3-dev.20261129` with signed update client and merged package root (published)
 
 This rebuild replaces the earlier 31 December ISO on the existing

@@ -52,6 +52,41 @@ test -f "$STAGE/boot/initrd.img"
 test -f "$STAGE/boot/grub/grub.cfg"
 test -f "$STAGE/live/aether-release"
 cat "$STAGE/live/aether-release"
+# The desktop ISO's grub.cfg puts console=ttyS0 last on the kernel command
+# line. On a machine with no serial port (for example a VMware VM without an
+# added serial port), /dev/console then points at a device that does not
+# exist; LightDM's pre-start write to it fails and the live image stops at a
+# text login. Rewrite the live entry so tty0 stays the preferred console when
+# GRUB finds no serial port, while a machine with a serial port keeps it.
+cat >"$STAGE/boot/grub/grub.cfg" <<'EOF'
+set default=0
+set timeout=0
+# Keep tty0 as the preferred kernel console when this machine has no serial
+# port. With "console=ttyS0" last on a machine without ttyS0, /dev/console
+# points at the missing port, writes to it fail, and LightDM never starts.
+if serial --unit=0 --speed=115200; then
+ terminal_input console serial
+ terminal_output console serial
+ set aether_console="console=tty0 console=ttyS0,115200n8"
+else
+ set aether_console="console=tty0"
+fi
+# One automatic entry: the media boots straight into the Aether desktop on a
+# disposable live account, and the desktop itself offers Try Aether or Install
+# Aether. There is deliberately no boot-menu choice here; hold Shift during
+# firmware handoff to reach the diagnostics entries.
+menuentry 'Aether Linux 0.3 Desktop' {
+ linux /boot/vmlinuz $aether_console quiet loglevel=3
+ initrd /boot/initrd.img
+}
+menuentry 'Aether live boot diagnostics' {
+ linux /boot/vmlinuz $aether_console systemd.show_status=yes
+ initrd /boot/initrd.img
+}
+if [ "$grub_platform" = efi ]; then
+ menuentry 'UEFI firmware settings' { fwsetup }
+fi
+EOF
 # drop the old rootfs so two copies never coexist on disk
 rm -f "$STAGE/live/rootfs.squashfs"
 echo "stage ready; free space:"

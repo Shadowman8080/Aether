@@ -4,9 +4,18 @@
 Invoked by the graphical installer through pkexec as
     /usr/libexec/aether-installer-backend --graphical
 
-Reads one compact JSON object from stdin, erases exactly the disk the user
-confirmed, copies the read-only live root onto it, configures the account and
-bootloader, and reports progress on stdout as
+Reads one compact JSON object from stdin. Two installation modes are supported:
+
+* auto (the default): erases the whole selected disk and creates a fixed GPT
+  layout with a 1 MiB BIOS boot partition, a 512 MiB EFI system partition, a
+  1 GiB /boot partition and an ext4 root partition that fills the disk.
+* manual: applies a partition plan for the selected disk. Existing partitions
+  can be kept, deleted or reformatted and new partitions can be created in the
+  free space. Exactly one partition is mounted as /, optionally one as /boot
+  and, on UEFI firmware, one FAT32 partition as /boot/efi.
+
+Before any disk is changed, the configuration must contain
+confirmation = "ERASE " + disk. Progress is reported on stdout as
 
     AETHER_PROGRESS {"step": 0, "message": "..."}
 
@@ -22,6 +31,7 @@ import shutil
 import ssl
 import subprocess
 import sys
+import time
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -31,16 +41,40 @@ SECUREBOOT_ASSETS = Path("/usr/share/aether/secureboot")
 AETHER_ROOT_PARTUUID = "4d930fbf-d515-4033-8860-36586b69500b"
 AETHER_ROOT_LABEL = "AETHER_ROOT"
 AETHER_BOOT_LABEL = "AETHER_BOOT"
+AETHER_EFI_LABEL = "AETHER_EFI"
 AETHER_CRYPT_LABEL = "AETHER_CRYPT"
 AETHER_VG = "aether"
 LUKS_MAPPER = "aether-crypt"
 EFIVAR_GUID = "8be4df61-93ca-11d2-aa0d-00e098032b8c"
 PROGRESS = "AETHER_PROGRESS "
 MIN_DISK_BYTES = 16 * 1024**3
+MIB = 1024 * 1024
+MIN_ROOT_MIB = 12288
+MIN_BOOT_MIB = 256
+MIN_EFI_MIB = 64
+MIN_EXT_MIB = 16
 DISK_RE = re.compile(r"^/dev/(sd[a-z]+|hd[a-z]+|vd[a-z]+|xvd[a-z]+|nvme\d+n\d+|mmcblk\d+|loop\d+)$")
 NAME_RE = re.compile(r"^[a-z][a-z0-9_-]{0,30}$")
 ZONE_RE = re.compile(r"^[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*$")
 KEYMAP_RE = re.compile(r"^[a-z0-9-]+$")
+
+SECTOR_BYTES = 512
+ALIGN_SECTORS = 2048  # 1 MiB
+GPT_TYPES = {
+    "bios": "21686148-6449-6E6F-744E-656564454649",
+    "efi": "C12A7328-F81F-11D2-BA4B-00A0C93EC93B",
+    "linux": "0FC63DAF-8483-4772-8E79-3D69D8477DE4",
+    "swap": "0657FD6D-A4AB-43C4-84E5-0933C84B4F4F",
+}
+MBR_TYPES = {"linux": "83", "swap": "82", "efi": "ef"}
+ALLOWED_FILESYSTEMS = ("ext4", "ext3", "ext2", "fat32", "swap")
+ROLE_FILESYSTEMS = {
+    "efi": ("fat32",),
+    "bios": ("",),
+    "linux": ("ext4", "ext3", "ext2"),
+    "swap": ("swap",),
+}
+MOUNTPOINTS = ("", "/", "/boot", "/boot/efi")
 
 
 def emit(step, message):
@@ -99,8 +133,9 @@ def disk_is_mounted(disk):
 
 
 def check_tools(encrypt, lvm):
-    required = ["sfdisk", "mkfs.ext4", "mkfs.fat", "mkfs.vfat", "tar", "grub-install",
-                "grub-mkconfig", "chroot", "blkid", "udevadm", "useradd", "chpasswd"]
+    required = ["sfdisk", "mkfs.ext4", "mkfs.ext3", "mkfs.ext2", "mkfs.fat", "mkfs.vfat",
+                "mkswap", "wipefs", "partx", "tar", "grub-install", "grub-mkconfig", "chroot",
+                "blkid", "udevadm", "useradd", "chpasswd"]
     if encrypt:
         required.append("cryptsetup")
     if lvm:
@@ -108,9 +143,19 @@ def check_tools(encrypt, lvm):
     found = {}
     for tool in required:
         path = shutil.which(tool)
+        if not path:
+            # pkexec can reset PATH to a minimal value that omits /usr/sbin.
+            for directory in ("/usr/sbin", "/usr/bin", "/sbin", "/bin",
+                              "/usr/local/sbin", "/usr/local/bin"):
+                candidate = Path(directory) / tool
+                if candidate.is_file() and os.access(candidate, os.X_OK):
+                    path = str(candidate)
+                    break
         if path:
             found[tool] = path
-    missing = [tool for tool in ("sfdisk", "mkfs.ext4", "tar", "grub-install", "chroot") if tool not in found]
+    missing = [tool for tool in ("sfdisk", "mkfs.ext4", "mkfs.ext3", "mkfs.ext2", "mkswap",
+                                 "wipefs", "partx", "tar", "grub-install", "chroot")
+               if tool not in found]
     if "mkfs.fat" not in found and "mkfs.vfat" not in found:
         missing.append("dosfstools (mkfs.fat)")
     if encrypt and "cryptsetup" not in found:
@@ -142,6 +187,16 @@ def aether_key_enrolled():
         return False
     db = read_efi_var("db")
     return bool(db and der in db)
+
+
+def blkid_value(device, tag):
+    result = subprocess.run(["blkid", "-s", tag, "-o", "value", device],
+                            capture_output=True, text=True)
+    return result.stdout.strip() if result.returncode == 0 else ""
+
+
+def blkid_type(device):
+    return blkid_value(device, "TYPE")
 
 
 def validate(config):
@@ -180,6 +235,9 @@ def validate(config):
         backing = re.sub(r"p?\d+$", "", os.path.realpath(live_source))
         if os.path.realpath(backing) == os.path.realpath(disk):
             fail("The selected disk holds the running live image.")
+    mode = str(config.get("mode", "auto") or "auto")
+    if mode not in ("auto", "manual"):
+        fail("Unknown installation mode: " + repr(mode))
     username = str(config.get("username", ""))
     if not NAME_RE.match(username):
         fail("Invalid account name.")
@@ -208,23 +266,437 @@ def validate(config):
     backup = str(config.get("backup", "")).strip()
     if backup and (not backup.startswith("/") or "\n" in backup):
         fail("Use an absolute Linux path for the backup destination.")
-    return disk, username, password, timezone, keyboard, backup, encrypt, lvm, storage, recovery
+    manual = config.get("manual") if mode == "manual" else None
+    if mode == "manual" and not isinstance(manual, dict):
+        fail("The manual installation is missing its partition layout.")
+    return {
+        "disk": disk, "username": username, "password": password, "timezone": timezone,
+        "keyboard": keyboard, "backup": backup, "encrypt": encrypt, "lvm": lvm,
+        "storage_password": storage, "recovery_password": recovery,
+        "mode": mode, "manual": manual, "uefi": Path("/sys/firmware/efi").is_dir(),
+    }
 
 
-def unmount_everything(disk):
-    live = set()
-    for line in Path("/proc/mounts").read_text().splitlines():
-        fields = line.split()
-        if len(fields) > 1:
-            live.add(fields[0])
-    name = os.path.basename(disk)
-    for entry in sorted(Path("/sys/class/block").iterdir()):
-        if entry.name != name and not (entry.name.startswith(name) and entry.name[len(name):].lstrip("p").isdigit()):
+def normalize_table_label(label):
+    return "msdos" if label in ("dos", "msdos") else label
+
+
+def read_partition_table(disk):
+    result = subprocess.run(["sfdisk", "--json", disk], capture_output=True, text=True)
+    if result.returncode != 0:
+        return "", []
+    try:
+        data = json.loads(result.stdout)
+    except ValueError:
+        return "", []
+    table = data.get("partitiontable") or {}
+    label = str(table.get("label") or "")
+    parts = []
+    for entry in table.get("partitions") or []:
+        try:
+            start = int(entry.get("start", 0))
+            size = int(entry.get("size", 0))
+        except (TypeError, ValueError):
             continue
-        device = "/dev/" + entry.name
-        if device in live:
-            subprocess.run(["umount", device], check=False)
-    subprocess.run(["swapoff", "-a"], check=False)
+        if start <= 0 or size <= 0:
+            continue
+        parts.append({
+            "node": str(entry.get("node", "")),
+            "start": start,
+            "size": size,
+            "type": str(entry.get("type", "")),
+            "uuid": str(entry.get("uuid", "")),
+            "name": str(entry.get("name", "")),
+        })
+    parts.sort(key=lambda part: part["start"])
+    return label, parts
+
+
+def check_mount_pair(filesystem, mountpoint, uefi, what):
+    if mountpoint == "/":
+        if filesystem not in ("ext4", "ext3", "ext2"):
+            fail("The / partition must use ext4, ext3 or ext2.")
+    elif mountpoint == "/boot":
+        if filesystem not in ("ext4", "ext3", "ext2"):
+            fail("The /boot partition must use ext4, ext3 or ext2.")
+    elif mountpoint == "/boot/efi":
+        if not uefi:
+            fail("An EFI system partition is only used on UEFI firmware.")
+        if filesystem != "fat32":
+            fail("The EFI system partition must use FAT32.")
+    elif filesystem == "fat32":
+        fail("A FAT32 filesystem must be mounted at /boot/efi.")
+
+
+def validate_manual_plan(disk, manual, uefi):
+    table = str(manual.get("table", "keep") or "keep")
+    if table not in ("keep", "gpt", "msdos"):
+        fail("Invalid partition table type: " + repr(table))
+    wipe = bool(manual.get("wipe_table"))
+    raw_existing = manual.get("existing") or []
+    raw_new = manual.get("new") or []
+    if not isinstance(raw_existing, list) or not isinstance(raw_new, list):
+        fail("Invalid manual partition layout.")
+    label, parts = read_partition_table(disk)
+    current_table = normalize_table_label(label)
+    if not wipe and current_table == "msdos":
+        for part in parts:
+            number = re.search(r"(\d+)$", part["node"])
+            part_type = str(part["type"]).lower().replace("0x", "")
+            if part_type in ("5", "f", "85") or (number and int(number.group(1)) > 4):
+                fail("MBR disks with extended or logical partitions are not supported in manual mode. "
+                     "Create a new partition table instead.")
+    if wipe:
+        if table == "keep":
+            table = "gpt" if uefi else "msdos"
+        if table not in ("gpt", "msdos"):
+            fail("Choose GPT or MBR for the new partition table.")
+        existing_ops = {}
+    else:
+        if current_table:
+            if table == "keep":
+                table = current_table
+            elif table != current_table:
+                fail("Creating a new partition table requires wipe_table=true.")
+        elif table == "keep":
+            table = "gpt" if uefi else "msdos"
+        ops = {}
+        by_node = {part["node"]: part for part in parts}
+        for op in raw_existing:
+            if not isinstance(op, dict):
+                fail("Invalid partition entry in the manual layout.")
+            node = str(op.get("device", ""))
+            if node not in by_node:
+                fail("Unknown partition in the manual layout: " + repr(node))
+            if node in ops:
+                fail("Partition listed more than once: " + node)
+            ops[node] = op
+        missing = [part["node"] for part in parts if part["node"] not in ops]
+        if missing:
+            fail("The manual layout must include every existing partition: " + ", ".join(missing))
+        existing_ops = ops
+    if uefi and table != "gpt":
+        fail("UEFI installation requires a GPT partition table.")
+    plan = {"table": table, "wipe_table": wipe, "existing": {}, "new": [],
+            "uefi": uefi, "label": label, "parts": parts}
+    mounts = []
+    if not wipe:
+        for node, op in existing_ops.items():
+            action = str(op.get("action", ""))
+            if action not in ("delete", "keep", "format"):
+                fail("Invalid action for " + node + ": " + repr(action))
+            if action == "delete":
+                plan["existing"][node] = {"action": "delete"}
+                continue
+            mount = str(op.get("mountpoint", "") or "")
+            filesystem = str(op.get("filesystem", "") or "")
+            if mount not in MOUNTPOINTS:
+                fail("Invalid mount point for " + node + ".")
+            part = next(item for item in parts if item["node"] == node)
+            if action == "keep":
+                if filesystem:
+                    fail("A partition that is kept must not specify a new filesystem: " + node)
+                if mount in ("/", "/boot"):
+                    fail("The / and /boot partitions must be formatted. Enable Format for " + node + ".")
+                if mount == "/boot/efi":
+                    if not uefi:
+                        fail("An EFI system partition is only used on UEFI firmware.")
+                    existing_fs = blkid_type(node)
+                    is_efi_type = part["type"].lower() == GPT_TYPES["efi"].lower() or part["type"].lower() == "ef"
+                    if existing_fs != "vfat":
+                        fail("The existing partition " + node + " has no FAT32 filesystem. "
+                             "Enable Format to use it as /boot/efi.")
+                    if not is_efi_type:
+                        fail("The existing partition " + node + " is not an EFI system partition. "
+                             "Enable Format to use it as /boot/efi.")
+                    plan["existing"][node] = {"action": "keep", "filesystem": "fat32", "mountpoint": mount}
+                    mounts.append((mount, node, "keep"))
+                else:
+                    plan["existing"][node] = {"action": "keep", "filesystem": "", "mountpoint": ""}
+                continue
+            if filesystem not in ALLOWED_FILESYSTEMS:
+                fail("Invalid filesystem for " + node + ": " + repr(filesystem))
+            check_mount_pair(filesystem, mount, uefi, node)
+            plan["existing"][node] = {"action": "format", "filesystem": filesystem, "mountpoint": mount}
+            if mount:
+                mounts.append((mount, node, "format"))
+    for index, part in enumerate(raw_new, 1):
+        if not isinstance(part, dict):
+            fail("Invalid new partition entry.")
+        role = str(part.get("role", ""))
+        if role not in ROLE_FILESYSTEMS:
+            fail("Invalid partition type for new partition " + str(index) + ".")
+        filesystem = str(part.get("filesystem", "") or "")
+        if filesystem not in ROLE_FILESYSTEMS[role]:
+            fail("Invalid filesystem for new partition " + str(index) + ".")
+        mount = str(part.get("mountpoint", "") or "")
+        if mount not in MOUNTPOINTS:
+            fail("Invalid mount point for new partition " + str(index) + ".")
+        raw_size = part.get("size_mib")
+        size = None
+        if raw_size is not None:
+            try:
+                size = int(raw_size)
+            except (TypeError, ValueError):
+                fail("Invalid size for new partition " + str(index) + ".")
+            if size <= 0:
+                fail("New partitions must be at least 1 MiB.")
+        if role == "bios":
+            if uefi:
+                fail("A BIOS boot partition is not used on UEFI firmware.")
+            if table != "gpt":
+                fail("A BIOS boot partition is only needed on a GPT disk.")
+            if mount:
+                fail("A BIOS boot partition cannot be mounted.")
+            if size not in (None, 1):
+                fail("A BIOS boot partition is 1 MiB. Set its size to 1 MiB.")
+        elif role == "efi":
+            if not uefi:
+                fail("An EFI system partition is only used on UEFI firmware.")
+            if mount != "/boot/efi":
+                fail("Mount the EFI system partition at /boot/efi.")
+        elif role == "swap":
+            if mount:
+                fail("A swap partition cannot be mounted.")
+        else:
+            check_mount_pair(filesystem, mount, uefi, "new partition " + str(index))
+        plan["new"].append({"role": role, "filesystem": filesystem, "mountpoint": mount,
+                            "size_mib": size})
+        if mount:
+            mounts.append((mount, "new partition " + str(index), "new"))
+    counts = {}
+    for mount, _, _ in mounts:
+        counts[mount] = counts.get(mount, 0) + 1
+    if counts.get("/", 0) != 1:
+        fail("Choose exactly one partition to format and mount as /.")
+    if counts.get("/boot", 0) > 1:
+        fail("Only one /boot partition can be selected.")
+    if uefi:
+        if counts.get("/boot/efi", 0) != 1:
+            fail("UEFI installation needs one FAT32 EFI system partition mounted at /boot/efi.")
+    elif counts.get("/boot/efi", 0):
+        fail("An EFI system partition is only used on UEFI firmware.")
+    return plan
+
+
+def disk_sector_count(disk):
+    name = os.path.basename(disk)
+    try:
+        return int(Path("/sys/class/block", name, "size").read_text().strip())
+    except OSError:
+        fail("Cannot read the size of " + disk + ".")
+
+
+def align_up(value):
+    return (value + ALIGN_SECTORS - 1) // ALIGN_SECTORS * ALIGN_SECTORS
+
+
+def default_partition_name(mountpoint, filesystem, role):
+    if role == "bios":
+        return "BIOS boot"
+    if mountpoint == "/":
+        return "Aether Root"
+    if mountpoint == "/boot":
+        return "Aether Boot"
+    if mountpoint == "/boot/efi" or role == "efi":
+        return "Aether EFI"
+    if filesystem == "swap" or role == "swap":
+        return "Aether Swap"
+    return "Aether Data"
+
+
+def partition_identity(table, new):
+    role = new["role"]
+    filesystem = new["filesystem"]
+    if role == "efi":
+        key = "efi"
+    elif role == "bios":
+        key = "bios"
+    elif role == "swap" or filesystem == "swap":
+        key = "swap"
+    else:
+        key = "linux"
+    if table == "gpt":
+        return GPT_TYPES[key], default_partition_name(new["mountpoint"], filesystem, role)
+    return MBR_TYPES.get(key, "83"), ""
+
+
+def free_gaps(entries, first, last):
+    gaps = []
+    cursor = first
+    for entry in sorted(entries, key=lambda item: item["start"]):
+        if entry["start"] > cursor:
+            gaps.append((cursor, min(entry["start"], last + 1)))
+        cursor = max(cursor, entry["start"] + entry["size"])
+    if cursor <= last:
+        gaps.append((cursor, last + 1))
+    return [(start, end) for start, end in gaps if end - start >= ALIGN_SECTORS]
+
+
+def compute_layout(disk, plan):
+    table = plan["table"]
+    uefi = plan["uefi"]
+    wipe = plan["wipe_table"]
+    total = disk_sector_count(disk)
+    first = ALIGN_SECTORS
+    last = ((total - ALIGN_SECTORS) // ALIGN_SECTORS) * ALIGN_SECTORS - 1
+    if last <= first:
+        fail("The selected disk is too small.")
+    entries = []
+    if not wipe:
+        for part in plan["parts"]:
+            op = plan["existing"].get(part["node"])
+            if op is None:
+                fail("Missing layout decision for " + part["node"] + ".")
+            if op["action"] == "delete":
+                continue
+            entry = {
+                "start": part["start"], "size": part["size"], "type": part["type"],
+                "name": part["name"], "uuid": part["uuid"], "role": "", "filesystem": "",
+                "mountpoint": "", "action": "existing-keep" if op["action"] == "keep" else "existing-format",
+                "source_device": part["node"], "new": False,
+            }
+            if op["action"] == "keep":
+                if op.get("mountpoint") == "/boot/efi":
+                    entry.update(role="efi", filesystem="fat32", mountpoint="/boot/efi")
+            else:
+                filesystem = op["filesystem"]
+                mountpoint = op["mountpoint"]
+                entry.update(filesystem=filesystem, mountpoint=mountpoint)
+                if mountpoint == "/boot/efi" or filesystem == "fat32":
+                    entry.update(role="efi", type=GPT_TYPES["efi"] if table == "gpt" else MBR_TYPES["efi"])
+                elif filesystem == "swap":
+                    entry.update(role="swap", type=GPT_TYPES["swap"] if table == "gpt" else MBR_TYPES["swap"])
+                else:
+                    entry.update(role="linux", type=GPT_TYPES["linux"] if table == "gpt" else MBR_TYPES["linux"])
+                if table == "gpt":
+                    entry["name"] = default_partition_name(mountpoint, filesystem, entry["role"])
+            entries.append(entry)
+    has_bios = any(str(entry["type"]).lower() == GPT_TYPES["bios"].lower() for entry in entries) or \
+        any(new["role"] == "bios" for new in plan["new"])
+    if table == "gpt" and not uefi and not has_bios:
+        if wipe or not plan["parts"]:
+            entries.append({
+                "start": first, "size": ALIGN_SECTORS, "type": GPT_TYPES["bios"],
+                "name": "BIOS boot", "uuid": "", "role": "bios", "filesystem": "",
+                "mountpoint": "", "action": "new", "source_device": "", "new": True,
+            })
+        else:
+            fail("Legacy BIOS boot from a GPT disk needs a 1 MiB BIOS boot partition. "
+                 "Add a partition with type 'BIOS boot partition'.")
+    ordered_new = [new for new in plan["new"]
+                   if new["role"] == "bios" or new["size_mib"] is not None]
+    ordered_new += [new for new in plan["new"]
+                    if new["role"] != "bios" and new["size_mib"] is None]
+    for new in ordered_new:
+        if new["role"] == "bios":
+            requested = ALIGN_SECTORS
+        elif new["size_mib"] is None:
+            requested = None
+        else:
+            requested = new["size_mib"] * (1024 * 1024 // SECTOR_BYTES)
+        gaps = free_gaps(entries, first, last)
+        if requested is None:
+            candidates = []
+            for gap_start, gap_end in gaps:
+                start = align_up(gap_start)
+                end = (gap_end // ALIGN_SECTORS) * ALIGN_SECTORS
+                if end - start >= ALIGN_SECTORS:
+                    candidates.append((end - start, start, end))
+            if not candidates:
+                fail("Not enough free space on " + disk + " for another partition.")
+            _, start, end = max(candidates, key=lambda item: item[0])
+            size = end - start
+        else:
+            start = None
+            size = requested
+            for gap_start, gap_end in gaps:
+                candidate = align_up(gap_start)
+                if gap_end - candidate >= requested:
+                    start = candidate
+                    break
+            if start is None:
+                fail("Not enough free space on " + disk + " for the new partition.")
+        part_type, part_name = partition_identity(table, new)
+        if new["role"] == "bios":
+            part_name = "BIOS boot"
+        entries.append({
+            "start": start, "size": size, "type": part_type, "name": part_name, "uuid": "",
+            "role": new["role"], "filesystem": new["filesystem"], "mountpoint": new["mountpoint"],
+            "action": "new", "source_device": "", "new": True,
+        })
+    entries.sort(key=lambda entry: entry["start"])
+    previous = None
+    for number, entry in enumerate(entries, 1):
+        if entry["start"] < first or entry["start"] + entry["size"] > total:
+            fail("The partition layout does not fit on " + disk + ".")
+        if previous is not None and entry["start"] < previous["start"] + previous["size"]:
+            fail("The partition layout has overlapping partitions.")
+        previous = entry
+        size_bytes = entry["size"] * SECTOR_BYTES
+        if entry["action"] != "existing-keep":
+            if entry["mountpoint"] == "/" and size_bytes < MIN_ROOT_MIB * MIB:
+                fail("The root partition must be at least %d MiB (%d GiB). "
+                     "Choose a larger partition or disk." % (MIN_ROOT_MIB, MIN_ROOT_MIB // 1024))
+            if entry["mountpoint"] == "/boot" and size_bytes < MIN_BOOT_MIB * MIB:
+                fail("The /boot partition must be at least %d MiB." % MIN_BOOT_MIB)
+            if entry["role"] == "efi" and size_bytes < MIN_EFI_MIB * MIB:
+                fail("The EFI system partition must be at least %d MiB so FAT32 can be created."
+                     % MIN_EFI_MIB)
+            if entry["filesystem"] in ("ext4", "ext3", "ext2") and not entry["mountpoint"] \
+                    and size_bytes < MIN_EXT_MIB * MIB:
+                fail("A formatted %s partition must be at least %d MiB."
+                     % (entry["filesystem"], MIN_EXT_MIB))
+            if entry["filesystem"] == "swap" and size_bytes < MIB:
+                fail("A swap partition must be at least 1 MiB.")
+        entry["node"] = partition_device(disk, number)
+        if entry["mountpoint"] == "/" and table == "gpt":
+            entry["uuid"] = AETHER_ROOT_PARTUUID
+    if table == "msdos" and len(entries) > 4:
+        fail("An MBR partition table supports at most four primary partitions. Use GPT for more partitions.")
+    return entries
+
+
+def sfdisk_script(plan, layout):
+    table = plan["table"]
+    lines = ["label: " + ("gpt" if table == "gpt" else "dos")]
+    for entry in layout:
+        kind = str(entry["type"])
+        if table == "gpt":
+            line = f"start={entry['start']}, size={entry['size']}, type={kind}"
+            name = "".join(ch for ch in str(entry["name"]) if ch not in '"\\\n\r').strip()
+            if name:
+                line += f', name="{name}"'
+            uuid = str(entry.get("uuid", ""))
+            if uuid:
+                line += f", uuid={uuid}"
+        else:
+            line = f"start={entry['start']}, size={entry['size']}, type={kind.lower().replace('0x', '')}"
+        lines.append(line)
+    return "\n".join(lines) + "\n"
+
+
+def wait_for_device(path, timeout=10.0):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if Path(path).exists():
+            return
+        time.sleep(0.1)
+    fail("Partition device did not appear: " + path)
+
+
+def apply_layout(disk, plan, layout):
+    if plan["wipe_table"]:
+        run(["wipefs", "-a", disk])
+    script = sfdisk_script(plan, layout)
+    print("+ sfdisk script:\n" + script.rstrip(), flush=True)
+    run(["sfdisk", "--wipe", "never", "--wipe-partitions", "never", disk],
+        input=script, text=True)
+    run(["udevadm", "settle"])
+    run(["partx", "-u", disk], check=False)
+    run(["udevadm", "settle"])
+    for entry in layout:
+        wait_for_device(entry["node"])
 
 
 def partition(disk):
@@ -249,6 +721,29 @@ def filesystem_uuid(device):
     if not value:
         fail("Could not read the filesystem UUID from " + device + ".")
     return value
+
+
+def fs_label(mountpoint):
+    if mountpoint == "/":
+        return AETHER_ROOT_LABEL
+    if mountpoint == "/boot":
+        return AETHER_BOOT_LABEL
+    return "AETHER_DATA"
+
+
+def format_partition(device, filesystem, mountpoint, tools):
+    if filesystem == "ext4":
+        run(["mkfs.ext4", "-F", "-L", fs_label(mountpoint), device])
+    elif filesystem == "ext3":
+        run(["mkfs.ext3", "-F", "-L", fs_label(mountpoint), device])
+    elif filesystem == "ext2":
+        run(["mkfs.ext2", "-F", "-L", fs_label(mountpoint), device])
+    elif filesystem == "swap":
+        run(["mkswap", "-L", "AETHER_SWAP", device])
+    elif filesystem == "fat32":
+        run([tools.get("mkfs.fat") or tools.get("mkfs.vfat"), "-F32", "-n", "AETHER_EFI", device])
+    else:
+        fail("Unsupported filesystem: " + repr(filesystem))
 
 
 def prepare_root(data, encrypt, lvm, storage, recovery):
@@ -294,7 +789,7 @@ def prepare_root(data, encrypt, lvm, storage, recovery):
 def copy_root():
     excludes = ["--exclude=./proc/*", "--exclude=./sys/*", "--exclude=./dev/*",
                 "--exclude=./run/*", "--exclude=./tmp/*", "--exclude=./mnt/*",
-                "--exclude=./media/*", "--exclude=./lost+found", "--exclude=./boot/efi/*"]
+                "--exclude=./media/*", "--exclude=./lost+found", "--exclude=./boot/efi"]
     pipeline = ("set -o pipefail; tar -C {live} -cf - --one-file-system {excludes} . "
                 "| tar -C {target} -xpf -").format(
         live=str(LIVE_ROOT), target=str(TARGET), excludes=" ".join(excludes))
@@ -309,11 +804,20 @@ def write(path, text, mode=0o644):
     os.chmod(target, mode)
 
 
-def configure(username, password, timezone, keyboard, backup, root_uuid, boot_uuid, efi_uuid,
+def configure(settings, root_uuid, root_fs, boot_uuid, boot_fs, efi_uuid, swap_uuids,
               encrypt, luks_uuid):
-    fstab = (f"UUID={root_uuid} / ext4 defaults 1 1\n"
-             f"UUID={boot_uuid} /boot ext4 defaults,nodev,nosuid 0 2\n"
-             f"UUID={efi_uuid} /boot/efi vfat defaults,umask=0077 0 2\n")
+    username = settings["username"]
+    password = settings["password"]
+    timezone = settings["timezone"]
+    keyboard = settings["keyboard"]
+    backup = settings["backup"]
+    fstab = f"UUID={root_uuid} / {root_fs} defaults 1 1\n"
+    if boot_uuid:
+        fstab += f"UUID={boot_uuid} /boot {boot_fs or 'ext4'} defaults,nodev,nosuid 0 2\n"
+    if efi_uuid:
+        fstab += f"UUID={efi_uuid} /boot/efi vfat defaults,umask=0077 0 2\n"
+    for swap_uuid in swap_uuids:
+        fstab += f"UUID={swap_uuid} none swap sw 0 0\n"
     if (TARGET / "swapfile").exists():
         fstab += "/swapfile none swap sw 0 0\n"
     write("etc/fstab", fstab)
@@ -382,7 +886,8 @@ def configure(username, password, timezone, keyboard, backup, root_uuid, boot_uu
     existing = subprocess.run(["chroot", str(TARGET), "id", "-u", username],
                               check=False, capture_output=True)
     if existing.returncode == 0:
-        command = ["chroot", str(TARGET), "usermod", "-a", "-G", ",".join(supplementary), username] if supplementary else None
+        command = ["chroot", str(TARGET), "usermod", "-a", "-G", ",".join(supplementary), username] \
+            if supplementary else None
     if command:
         run(command)
     run(["chroot", str(TARGET), "chpasswd"], input=f"{username}:{password}\n", text=True)
@@ -433,8 +938,8 @@ def install_signed_uefi():
         "}\n")
 
 
-def install_bootloader(disk, encrypt, lvm):
-    if Path("/sys/firmware/efi").is_dir():
+def install_bootloader(tools, disk, encrypt, lvm, uefi, root_device, root_uuid, boot_separate):
+    if uefi:
         install_signed_uefi()
         return
 
@@ -443,64 +948,123 @@ def install_bootloader(disk, encrypt, lvm):
              "this firmware booted in legacy BIOS mode.")
 
     if (TARGET / "usr/lib/grub/i386-pc").is_dir():
-        run(["grub-install", "--target=i386-pc", "--recheck", "--no-floppy",
-             "--boot-directory=" + str(TARGET / "boot"), disk])
-    run(["chroot", str(TARGET), "grub-mkconfig", "-o", "/boot/grub/grub.cfg"], check=False)
+        run([tools.get("grub-install", "grub-install"), "--target=i386-pc", "--recheck",
+             "--no-floppy", "--boot-directory=" + str(TARGET / "boot"), disk])
+    run(["chroot", str(TARGET), "/usr/sbin/grub-mkconfig", "-o", "/boot/grub/grub.cfg"],
+        check=False)
     config = TARGET / "boot/grub/grub.cfg"
-    root_ids = ["PARTUUID=" + AETHER_ROOT_PARTUUID]
+    partuuid = blkid_value(root_device, "PARTUUID")
+    root_arg = "PARTUUID=" + partuuid if partuuid else "UUID=" + root_uuid
+    root_ids = [root_arg, "UUID=" + root_uuid]
     current = config.read_text() if config.exists() else ""
     if not any(identifier in current for identifier in root_ids):
-        kernels = sorted((TARGET / "boot").glob("vmlinuz-*"))
+        kernels = sorted(path for path in (TARGET / "boot").iterdir()
+                         if path.is_file() and (path.name == "vmlinuz" or path.name.startswith("vmlinuz-")))
         if not kernels:
             fail("No kernel found in the copied system; cannot write a boot entry.")
-        kernel = "/boot/" + kernels[-1].name
-        root_spec = root_ids[0]
+        prefix = "" if boot_separate else "/boot"
+        kernel = prefix + "/" + kernels[-1].name
+        initrds = sorted(path for path in (TARGET / "boot").iterdir()
+                         if path.is_file() and path.name.startswith("initrd.img"))
+        initrd_line = f"    initrd {prefix}/{initrds[-1].name}\n" if initrds else ""
         config.parent.mkdir(parents=True, exist_ok=True)
         config.write_text(
             "set default=0\n"
             "set timeout=3\n"
+            "if serial --unit=0 --speed=115200; then\n"
+            " terminal_input console serial\n"
+            " terminal_output console serial\n"
+            ' set aether_console="console=tty0 console=ttyS0,115200n8"\n'
+            "else\n"
+            ' set aether_console="console=tty0"\n'
+            "fi\n"
             "menuentry 'Aether Linux 0.3' {\n"
-            f"    linux {kernel} root={root_spec} rootwait rw console=tty0 console=ttyS0,115200n8 quiet loglevel=3\n"
+            f"    linux {kernel} root={root_arg} rootwait rw $aether_console quiet loglevel=3\n"
+            f"{initrd_line}"
             "}\n"
             "menuentry 'Aether Linux 0.3 - console recovery' {\n"
-            f"    linux {kernel} root={root_spec} rootwait rw console=tty0 console=ttyS0,115200n8 systemd.unit=multi-user.target\n"
+            f"    linux {kernel} root={root_arg} rootwait rw $aether_console systemd.unit=multi-user.target\n"
+            f"{initrd_line}"
             "}\n")
 
 
-def main():
-    config = json.load(sys.stdin)
-    emit(0, "Checking the selected disk")
-    encrypt = bool(config.get("encrypt"))
-    lvm = bool(config.get("lvm"))
-    tools = check_tools(encrypt, lvm)
-    (disk, username, password, timezone, keyboard, backup,
-     encrypt, lvm, storage, recovery) = validate(config)
-    if (encrypt or lvm) and not Path("/sys/firmware/efi").is_dir():
-        fail("Encrypted and LVM roots require UEFI firmware and the signed boot path.")
-    esp = partition_device(disk, 2)
-    boot = partition_device(disk, 3)
-    data = partition_device(disk, 4)
-
-    mounted = False
+def install(settings, tools, plan, layout):
+    disk = settings["disk"]
+    uefi = settings["uefi"]
+    encrypt = settings["encrypt"]
+    lvm = settings["lvm"]
+    storage = settings["storage_password"]
+    recovery = settings["recovery_password"]
+    mode = settings["mode"]
+    mounted = []
     luks_uuid = None
     try:
-        emit(1, "Erasing " + disk)
-        unmount_everything(disk)
-        partition(disk)
-        emit(2, "Formatting the EFI, boot, and encrypted root filesystems")
-        run([tools.get("mkfs.fat", tools.get("mkfs.vfat")), "-F32", "-n", "AETHER_EFI", esp])
-        run(["mkfs.ext4", "-F", "-L", AETHER_BOOT_LABEL, boot])
-        emit(3, "Creating the protected root filesystem")
-        root_device, luks_uuid = prepare_root(data, encrypt, lvm, storage, recovery)
-        storage = recovery = ""
+        if mode == "auto":
+            emit(1, "Erasing " + disk + ": all data on this disk will be permanently lost")
+            unmount_everything(disk)
+            partition(disk)
+            esp = partition_device(disk, 2)
+            boot = partition_device(disk, 3)
+            data = partition_device(disk, 4)
+            emit(2, "Formatting the EFI and boot partitions (all data on them will be erased)")
+            run([tools.get("mkfs.fat", tools.get("mkfs.vfat")), "-F32", "-n", AETHER_EFI_LABEL, esp])
+            run(["mkfs.ext4", "-F", "-L", AETHER_BOOT_LABEL, boot])
+            emit(3, "Creating the root filesystem (all data on it will be erased)")
+            root_device, luks_uuid = prepare_root(data, encrypt, lvm, storage, recovery)
+            storage = recovery = ""
+            root_fs = "ext4"
+            boot_device = boot
+            boot_fs = "ext4"
+            efi_device = esp
+            swap_devices = []
+            boot_separate = True
+        else:
+            emit(1, "Applying the partition layout to " + disk +
+                    ": partitions marked for deletion or formatting will be erased")
+            unmount_everything(disk)
+            apply_layout(disk, plan, layout)
+            emit(2, "Formatting the selected partitions (all data on them will be erased)")
+            root_entry = next(entry for entry in layout if entry["mountpoint"] == "/")
+            for entry in layout:
+                if entry["action"] == "existing-keep":
+                    continue
+                filesystem = entry["filesystem"]
+                if not filesystem or entry["role"] == "bios":
+                    continue
+                if entry is root_entry:
+                    continue
+                format_partition(entry["node"], filesystem, entry["mountpoint"], tools)
+            emit(3, "Creating the root filesystem" +
+                    ("" if (encrypt or lvm) else " (all data on it will be erased)"))
+            if encrypt or lvm:
+                root_device, luks_uuid = prepare_root(root_entry["node"], encrypt, lvm, storage, recovery)
+                storage = recovery = ""
+                root_fs = "ext4"
+            else:
+                root_device = root_entry["node"]
+                root_fs = root_entry["filesystem"]
+                format_partition(root_device, root_fs, "/", tools)
+            boot_entry = next((entry for entry in layout if entry["mountpoint"] == "/boot"), None)
+            efi_entry = next((entry for entry in layout if entry["mountpoint"] == "/boot/efi"), None)
+            boot_device = boot_entry["node"] if boot_entry else None
+            boot_fs = boot_entry["filesystem"] if boot_entry else None
+            efi_device = efi_entry["node"] if efi_entry else None
+            swap_devices = [entry["node"] for entry in layout
+                            if entry["filesystem"] == "swap" and entry["action"] != "existing-keep"]
+            boot_separate = boot_entry is not None
+
         emit(4, "Mounting the new filesystems")
         TARGET.mkdir(parents=True, exist_ok=True)
         run(["mount", root_device, str(TARGET)])
-        mounted = True
-        (TARGET / "boot").mkdir(parents=True, exist_ok=True)
-        run(["mount", boot, str(TARGET / "boot")])
-        (TARGET / "boot/efi").mkdir(parents=True, exist_ok=True)
-        run(["mount", esp, str(TARGET / "boot/efi")])
+        mounted.append(str(TARGET))
+        if boot_device:
+            (TARGET / "boot").mkdir(parents=True, exist_ok=True)
+            run(["mount", boot_device, str(TARGET / "boot")])
+            mounted.append(str(TARGET / "boot"))
+        if efi_device:
+            (TARGET / "boot/efi").mkdir(parents=True, exist_ok=True)
+            run(["mount", efi_device, str(TARGET / "boot/efi")])
+            mounted.append(str(TARGET / "boot/efi"))
         emit(4, "Copying the live system (this takes several minutes)")
         copy_root()
         emit(5, "Configuring the account and system settings")
@@ -508,20 +1072,20 @@ def main():
                                ("/sys", TARGET / "sys")):
             target.mkdir(parents=True, exist_ok=True)
             run(["mount", "--bind", source, str(target)])
-        configure(username, password, timezone, keyboard, backup,
-                  filesystem_uuid(root_device), filesystem_uuid(boot), filesystem_uuid(esp),
+            mounted.append(str(target))
+        root_uuid = filesystem_uuid(root_device)
+        boot_uuid = filesystem_uuid(boot_device) if boot_device else None
+        efi_uuid = filesystem_uuid(efi_device) if efi_device else None
+        swap_uuids = [filesystem_uuid(device) for device in swap_devices]
+        configure(settings, root_uuid, root_fs, boot_uuid, boot_fs, efi_uuid, swap_uuids,
                   encrypt, luks_uuid)
         emit(6, "Installing the bootloader")
-        install_bootloader(disk, encrypt, lvm)
+        install_bootloader(tools, disk, encrypt, lvm, uefi, root_device, root_uuid, boot_separate)
         emit(7, "Finishing and unmounting")
         subprocess.run(["sync"], check=False)
-        run(["umount", str(TARGET / "sys")], check=False)
-        run(["umount", str(TARGET / "proc")], check=False)
-        run(["umount", str(TARGET / "dev")], check=False)
-        run(["umount", str(TARGET / "boot/efi")], check=False)
-        run(["umount", str(TARGET / "boot")], check=False)
-        run(["umount", str(TARGET)], check=False)
-        mounted = False
+        for path in reversed(mounted):
+            subprocess.run(["umount", path], check=False)
+        mounted = []
         if lvm:
             run(["lvm", "vgchange", "-an", AETHER_VG], check=False)
         if luks_uuid:
@@ -530,12 +1094,46 @@ def main():
         fail("Command failed: " + " ".join(str(part) for part in error.cmd))
     finally:
         if mounted:
+            for path in reversed(mounted):
+                subprocess.run(["umount", path], check=False)
             subprocess.run(["umount", "-R", str(TARGET)], check=False)
         if lvm:
             subprocess.run(["lvm", "vgchange", "-an", AETHER_VG], check=False)
         if luks_uuid:
             subprocess.run(["cryptsetup", "close", LUKS_MAPPER], check=False)
     emit(7, "Aether is installed. Shut down, remove the ISO, then start your new system.")
+
+
+def unmount_everything(disk):
+    live = set()
+    for line in Path("/proc/mounts").read_text().splitlines():
+        fields = line.split()
+        if len(fields) > 1:
+            live.add(fields[0])
+    name = os.path.basename(disk)
+    for entry in sorted(Path("/sys/class/block").iterdir()):
+        if entry.name != name and not (entry.name.startswith(name) and entry.name[len(name):].lstrip("p").isdigit()):
+            continue
+        device = "/dev/" + entry.name
+        if device in live:
+            subprocess.run(["umount", device], check=False)
+    subprocess.run(["swapoff", "-a"], check=False)
+
+
+def main():
+    config = json.load(sys.stdin)
+    emit(0, "Checking the selected disk")
+    settings = validate(config)
+    tools = check_tools(settings["encrypt"], settings["lvm"])
+    if (settings["encrypt"] or settings["lvm"]) and not settings["uefi"]:
+        fail("Encrypted and LVM roots require UEFI firmware and the signed boot path.")
+    if settings["mode"] == "manual":
+        plan = validate_manual_plan(settings["disk"], settings["manual"], settings["uefi"])
+        layout = compute_layout(settings["disk"], plan)
+    else:
+        plan = None
+        layout = None
+    install(settings, tools, plan, layout)
 
 
 if __name__ == "__main__":

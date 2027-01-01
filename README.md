@@ -4,22 +4,27 @@
 
 [Website](https://shadowman8080.github.io/Aether/) · [Documentation](docs/README.md) · [Change log](CHANGELOG.md) · [Development downloads](https://github.com/Shadowman8080/Aether/releases) · [October 6 progress](docs/modern-desktop-20261006.md) · [Image verification](docs/modern-desktop-20261006.md#validation)
 
-**New in the 31 December package-manager snapshot:** Aether now has a real
-package manager and a signed update client. `dpkg` 1.23.11, `apt` 3.3.3,
+**New in the 1 January package-manager snapshot:** Aether now has a real
+package manager, a signed update client and Ubuntu-style manual disk
+partitioning with clear reformat warnings. `dpkg` 1.23.11, `apt` 3.3.3,
 PackageKit 1.4.0 and Plasma Discover 6.7.4 are compiled from pinned upstream
 sources and installed into the image; dpkg itself owns the **459-package**
 database. `apt-get`, `dpkg`, `apt-cache`, `packagekitd` and `plasma-discover`
 all run in the live session. The release ISO is `aether-0.3-x86_64.iso`,
 SHA-256
-`36192ee76154cf01258e9500de8d1c8b909b2be11dd1fd279ea5dfaadceb8c8e`
-([release notes](docs/release-20261129.md)). This rebuild adds the **signed
-Aether update client** with pinned development trust for
-`https://updates.aetherlinux.org/aether` (development bootstrap trust only;
-production keys are not configured), **Aether System Restore** and the
-**Aether Restore** desktop app, Aether Repair, source-built open-vm-tools
-userspace, the screen-sized installer and the **Try or Install Aether** desktop
-icon. It keeps the `grub-mkrescue` BIOS/UEFI boot path, `xz` BCJ compression
-with 1 MiB blocks, and the non-root `aether-repair check` fix.
+`470bff297eb33348eff7901146b25e6b808b73bd995cafc145ffcd2dadc94b1d`
+([release notes](docs/release-20261129.md)). This rebuild adds manual
+partitioning (keep, delete, format and create partitions, with new GPT or MBR
+tables), pre-flight size and EFI checks, and reformat warnings on the review
+page and in the final confirmation dialog. The **signed Aether update client**
+with pinned development trust for `https://updates.aetherlinux.org/aether`
+(development bootstrap trust only; production keys are not configured),
+**Aether System Restore**, the **Aether Restore** desktop app, Aether Repair,
+source-built open-vm-tools userspace, the screen-sized installer, the **Try or
+Install Aether** desktop icon, the conditional serial console and the VMware
+display autofit fix remain in the image. It keeps the `grub-mkrescue`
+BIOS/UEFI boot path, `zstd` compression with 1 MiB blocks, and the non-root
+`aether-repair check` fix.
 
 **Aether Repair** checks critical desktop files, services and boot files. The
 local Qwen2.5 0.5B model picks a repair or restore point from a fixed catalog

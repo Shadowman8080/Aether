@@ -52,3 +52,15 @@ were inactive, `aether-vmware-tools` reported the missing components as
 `MISSING`, and host resolution requests did not change the screen. Clipboard
 and drag-and-drop were also absent. An image without open-vm-tools keeps the
 X11 session pinning and boots normally, but it cannot fit the VM window.
+
+Validation on January 1, 2027: a locally rebuilt live ISO without a serial
+port booted in VMware Workstation to the X11 desktop. The host log showed
+VMware Tools version 13344 type 4, `toolbox-dnd` 13.1.0.0.25218885 and
+`guestInfo.detailed.data`. KScreen's KDED daemon had reset the resolution from
+1718x920 to 1280x800 seconds after open-vm-tools set it; with
+`[Module-kscreen] autoload=false` in `/etc/xdg/kded5rc`, the guest stayed at
+1718x920 and the desktop filled the VM window. On a diagnostic boot of the
+same image content (before that setting), `aether-vmware-tools` reported all
+components present, both guest services active and the user daemon running.
+Dragging the VM window, clipboard and drag-and-drop, display-setting tools and
+installed-system behavior were not rechecked on this ISO.

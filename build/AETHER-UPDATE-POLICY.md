@@ -29,8 +29,9 @@ installing, installs into a separate system copy, and never restarts
 automatically. The update package installs the timer and the desktop health
 service that commits a successful trial boot.
 
-The published `0.3.3-dev.20261129` ISO (rebuilt on 31 December 2026) is built
-from `apt-root` by `build/apt/iso/build-package-manager-iso.sh`. It includes
+The published `0.3.3-dev.20261129` ISO (rebuilt on 1 January 2027 from the
+31 December package root) is built from `apt-root` and reassembled with the
+image's GRUB modules. It includes
 the package manager, the 459-package database, the updater package and pinned
 development trust, Aether Repair/Restore and open-vm-tools userspace. It can
 check the development repository at `https://updates.aetherlinux.org/aether`.

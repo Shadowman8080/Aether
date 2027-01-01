@@ -49,19 +49,26 @@ mksquashfs "$root" "$stage/live/rootfs.squashfs" -noappend -comp xz -Xbcj x86 -b
 cat >"$stage/boot/grub/grub.cfg" <<'EOF'
 set default=0
 set timeout=0
-serial --unit=0 --speed=115200
-terminal_input console serial
-terminal_output console serial
+# Keep tty0 as the preferred kernel console when this machine has no serial
+# port. With "console=ttyS0" last on a machine without ttyS0, /dev/console
+# points at the missing port, writes to it fail, and LightDM never starts.
+if serial --unit=0 --speed=115200; then
+ terminal_input console serial
+ terminal_output console serial
+ set aether_console="console=tty0 console=ttyS0,115200n8"
+else
+ set aether_console="console=tty0"
+fi
 # One automatic entry: the media boots straight into the Aether desktop on a
 # disposable live account, and the desktop itself offers Try Aether or Install
 # Aether. There is deliberately no boot-menu choice here; hold Shift during
 # firmware handoff to reach the diagnostics entries.
 menuentry 'Aether Linux 0.3 Desktop' {
- linux /boot/vmlinuz console=tty0 console=ttyS0,115200n8 quiet loglevel=3
+ linux /boot/vmlinuz $aether_console quiet loglevel=3
  initrd /boot/initrd.img
 }
 menuentry 'Aether live boot diagnostics' {
- linux /boot/vmlinuz console=tty0 console=ttyS0,115200n8 systemd.show_status=yes
+ linux /boot/vmlinuz $aether_console systemd.show_status=yes
  initrd /boot/initrd.img
 }
 if [ "$grub_platform" = efi ]; then

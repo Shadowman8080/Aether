@@ -76,7 +76,11 @@ the local AI planner. The test service is not in the release ISO. See
 
 ![Aether installer welcome page](../media/screenshots/15-installer.png)
 
-The installer states its whole-disk limitation before anything is changed.
+The installer welcome page. Before anything is changed, the disk setup page
+offers automatic whole-disk installation or manual partitioning with a
+partition table, add, edit and delete controls, filesystem and mount point
+choices, and reformat warnings on the review page and in the final confirmation
+dialog. These disk and warning views are not yet in the gallery.
 
 <table>
   <tr>

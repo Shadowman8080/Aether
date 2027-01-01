@@ -38,6 +38,15 @@ The 2026-12-16 ISO started at 1280x800. The host command
 returned it to 1280x800. The test did not drag the VM window to test automatic
 fit. The command sends the same host-side resolution request.
 
+KScreen's KDED daemon (`KScreen 2`) resets the mode to its stored preferred
+mode (1280x800 on vmwgfx) a few seconds after open-vm-tools changes it.
+`build/desktop/scripts/configure-vmware-desktop.py` writes `/etc/xdg/kded5rc`
+with `[Module-kscreen] autoload=false`, so the daemon does not auto-start and
+the host-requested size stays. This applies to X11 sessions of the image. The
+KScreen backend service (`plasma-kscreen.service`) is unchanged. Wayland
+sessions are not affected because KWin manages outputs there. Display-setting
+tools and saved-layout restore on installed X11 systems were not tested.
+
 ### When open-vm-tools is absent
 
 The desktop still starts on the in-kernel `vmwgfx` driver at 1280x800. The
@@ -127,6 +136,22 @@ Typical results:
   choose the X11 entry.
 
 ## Verification status
+
+Verified on the 2027-01-01 locally rebuilt live ISO in VMware Workstation
+(BIOS VM, no serial port):
+
+- The live desktop booted to the X11 session. The host log showed VMware Tools
+  registered as version 13344, type 4, `toolbox-dnd: Version:
+  13.1.0.0.25218885` and `guestInfo.detailed.data`.
+- When the user daemon connected, VMware sent `Resolution_Set 1718 920`. The
+  guest changed from 1280x800 to 1718x920 and stayed there; before the fix it
+  reverted 2-10 seconds later. A screenshot showed the Aether desktop filling
+  the VM window.
+- On a diagnostic boot of the same image content (before the KScreen setting),
+  `aether-vmware-tools` reported every component present, `vmtoolsd.service`
+  and `vmware-vmblock.service` active, and the user daemon running.
+- Not verified on this ISO: dragging the VM window to another size, clipboard
+  and drag-and-drop, display-setting tools, installed-system behavior.
 
 Verified on the 2026-12-16 x86_64 live ISO in VMware Workstation:
 

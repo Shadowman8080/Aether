@@ -40,8 +40,8 @@ The `apt-root` build root also has an `aether-updates` package with the same
 files and a 459-package ownership manifest:
 `/home/don/aether-recover/ownership-manifest-iso.json` (digest
 `ce0433c94d321116d7515f7aba8f6da78138fe1581097374f70c5d5045831435`). The
-published `0.3.3-dev.20261129` ISO (rebuilt on 31 December 2026) is built from
-this root with the updater and pinned development trust. The trust remains
+published `0.3.3-dev.20261129` ISO (rebuilt on 1 January 2027 from this root)
+is built from this root with the updater and pinned development trust. The trust remains
 bootstrap-only; production keys are not created, and the timestamp refresh is
 manual (no scheduler is installed).
 

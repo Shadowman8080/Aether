@@ -94,6 +94,13 @@ TryExec=/usr/bin/vmware-user-suid-wrapper
 NoDisplay=true
 X-KDE-autostart-phase=1
 ''')
+# KScreen's KDED daemon re-applies its stored mode (1280x800 on vmwgfx)
+# seconds after open-vm-tools resizes the screen to fit the VMware window.
+# Do not auto-start it, so the guest display keeps the host-requested size.
+write('/etc/xdg/kded5rc', '''# Keep the KScreen daemon from overriding VMware display autofit.
+[Module-kscreen]
+autoload=false
+''')
 # First-class integration manager: reports and enables the bundled components.
 write('/usr/bin/aether-vmware-tools', Path('/recipes/guest/aether-vmware-tools').read_text(), 0o755)
 if not missing:

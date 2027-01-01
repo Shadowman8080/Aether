@@ -10,7 +10,7 @@ another name for the same architecture.
 
 Open the [0.3.3 development release](https://github.com/Shadowman8080/Aether/releases/tag/0.3.3-dev.20261129).
 
-- **ISO (1.73 GiB):** boot a live desktop or start the installer. Live-session
+- **ISO (1.99 GiB):** boot a live desktop or start the installer. Live-session
   changes are lost on shutdown unless you install to a disk.
 - **Checksums:** compare the ISO with the release's `SHA256SUMS`. These hashes
   detect corruption; they are not release signatures.
@@ -64,19 +64,28 @@ interactions have not been certified for this snapshot.
 
 ## Installation and updates
 
-The installer is whole-disk only. Select only a disposable or backed-up target;
-it does not convert an existing installation. Disk encryption is an installer
-option. On UEFI, the installer can enroll Aether's Secure Boot key when firmware
-is in Setup Mode and then installs a signed shim, GRUB and UKI. BIOS installs do
-not use Secure Boot. `/boot` is not encrypted. See
-[Secure Boot](secure-boot.md) for the enrollment steps and limits.
+The disk setup page offers **Erase disk and install Aether** or **Manual
+partitioning**. Manual partitioning shows the selected disk's partitions and
+lets you create a new GPT or MBR partition table, add, edit and delete
+partitions, choose Ext4/Ext3/Ext2/Swap/FAT32 or a BIOS boot partition, set `/`,
+`/boot` or `/boot/efi`, and keep an existing EFI partition. It does not resize
+partitions or install alongside another operating system. Select only a
+disposable or backed-up target. The review page and the final confirmation
+dialog list the disk or partitions that will be formatted and warn that their
+data cannot be recovered. Disk encryption is an installer option. On UEFI, the
+installer can enroll Aether's Secure Boot key when firmware is in Setup Mode
+and then installs a signed shim, GRUB and UKI. BIOS installs do not use Secure
+Boot. `/boot` is not encrypted. See [Secure Boot](secure-boot.md) for the
+enrollment steps and limits.
 
-Aether checks for OS updates automatically and asks before installation, but the
-public OS update feed remains unconfigured pending release trust. The published
-0.3.3 image carries a real dpkg database of **456 packages**, written by dpkg
-1.23.11, with `dpkg --audit` and `apt-get check` clean. The chain packages carry
-no `Depends` metadata and no repository is attached, so package upgrades are not
-supported yet. Do not add a distribution repository or update the image in place.
+Aether checks for OS updates automatically and asks before installation. The
+published 0.3.3 image carries development bootstrap trust for the development
+feed at `https://updates.aetherlinux.org/aether`; production release trust is
+still not configured. The image has a real dpkg database of **459 packages**,
+written by dpkg 1.23.11, with `dpkg --audit` and `apt-get check` clean. The
+chain packages carry no `Depends` metadata and no apt repository is attached, so
+package upgrades through apt are not supported yet. Do not add a distribution
+repository or update the image in place.
 
 [2026-11-29 release notes and known limitations](release-20261129.md) explain what
 has been verified. Keep your previous image and backups when evaluating a new build.

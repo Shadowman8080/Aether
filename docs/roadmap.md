@@ -54,7 +54,9 @@ blocked in the same way as the previous snapshot.
 
 ## Installation
 
-- Partitioned installs — the current installer is **whole-disk only**.
+- Resize or move existing partitions and install alongside another operating
+  system without deleting it. Manual partitioning can keep, create, delete and
+  format partitions on one disk, but it cannot resize them or detect another OS.
 - Convert or migrate an existing installation without erasing it.
 - Separate `/boot` encryption, then encrypted hibernation. Encrypting `/boot`
   under the current signed UKI chain is blocked: firmware and shim will not

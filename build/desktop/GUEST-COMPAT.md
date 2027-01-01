@@ -108,7 +108,9 @@ driver used for VMware; `vboxvideo` covers the older VBoxSVGA/VBoxVGA choice.
 
 The x86_64 live ISO booted in VMware Workstation with the in-kernel drivers and
 the source-built open-vm-tools userspace. Host resolution changes worked at the
-five sizes listed above. The earlier ISO without open-vm-tools booted at a
+five sizes listed above. On the 2027-01-01 local rebuild, the live desktop
+booted without a serial port and kept the 1718x920 size VMware requested
+(KScreen autoload disabled); the desktop filled the VM window. The earlier ISO without open-vm-tools booted at a
 fixed 1280x800 and reported the missing components. The current ISO has not
 been tested with the VMware vendor installer, and VirtualBox Guest Additions
 have not been installed or boot-tested in this image. The user confirmed

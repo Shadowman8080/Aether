@@ -8,14 +8,14 @@
     "iso": {
       "download_url": "https://github.com/Shadowman8080/Aether/releases/download/0.3.3-dev.20261129/aether-0.3-x86_64.iso",
       "name": "aether-0.3-x86_64.iso",
-      "sha256": "36192ee76154cf01258e9500de8d1c8b909b2be11dd1fd279ea5dfaadceb8c8e",
-      "size": 1886269440
+      "sha256": "470bff297eb33348eff7901146b25e6b808b73bd995cafc145ffcd2dadc94b1d",
+      "size": 2138302464
     }
   },
   "display_version": "0.3.3",
   "html_url": "https://github.com/Shadowman8080/Aether/releases/tag/0.3.3-dev.20261129",
-  "name": "Aether 0.3.3 development — signed updates, package root and Aether Restore",
+  "name": "Aether 0.3.3 development — manual partitioning, signed updates and package root",
   "prerelease": true,
-  "published_at": "2026-11-29T21:20:23Z",
+  "published_at": "2026-11-29T21:45:40Z",
   "tag": "0.3.3-dev.20261129"
 }

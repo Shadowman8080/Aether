@@ -3,9 +3,10 @@
 Welcome to Aether's documentation. Start here to try the desktop, understand its
 features, or work on the source. **Aether is a work in progress.** The current
 image is the **0.3.3 package-manager development snapshot** for x86_64 (also
-called x64), first published 29 November 2026 and rebuilt 31 December 2026 with
-Aether Repair/Restore, open-vm-tools userspace and the signed update client on
-the migrated 459-package root.
+called x64), first published 29 November 2026 and rebuilt 31 December 2026
+and 1 January 2027 with Aether Repair/Restore, open-vm-tools userspace, the
+signed update client and manual disk partitioning on the migrated 459-package
+root.
 
 [Website](https://shadowman8080.github.io/Aether/) · [Project home](../README.md) · [Development downloads](https://github.com/Shadowman8080/Aether/releases/tag/0.3.3-dev.20261129)
 

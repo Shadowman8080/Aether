@@ -88,17 +88,18 @@ graphics, VMXNET3 networking, HDA audio. Builds ran on 16 build CPUs.
   `ai_used: true`, one `restore_point` action, no issues after, and
   `/etc/xdg/krunnerrc` matched the baseline. Its log is
   `/opt/aether/logs/desktop/ai-restore-check-20261231.log`.
-- The published release ISO is `/opt/aether/images/aether-0.3-x86_64.iso`,
-  1,886,269,440 bytes, SHA-256
-  `36192ee76154cf01258e9500de8d1c8b909b2be11dd1fd279ea5dfaadceb8c8e`.
-  It is under the 2 GiB release file limit with 261,214,208 bytes of margin.
-  The 31 December 2026 rebuild is built from `apt-root` by
-  `build/apt/iso/build-package-manager-iso.sh` with the image's GRUB modules;
-  its El Torito record has BIOS and UEFI boot images, and its squashfs uses
-  `xz` with the x86 BCJ filter and 1 MiB blocks. The embedded squashfs SHA-256
-  is `54447430d60e23cccedfa66afc115d6edeb4d092ab74502237f7c8688395442c`.
-  Its dpkg database has **459 packages**; the ownership migration gate passed
-  with `unowned_critical: []`, `blockers: []`, and manifest digest
+- The published release ISO is `aether-0.3-x86_64.iso`,
+  2,138,302,464 bytes, SHA-256
+  `470bff297eb33348eff7901146b25e6b808b73bd995cafc145ffcd2dadc94b1d`.
+  It is under the 2 GiB release file limit with 9,181,184 bytes of margin.
+  The 1 January 2027 rebuild replaces the installer, backend and polkit policy
+  in `apt-root`, then reassembles the ISO with the image's GRUB modules; its
+  El Torito record has BIOS and UEFI boot images, and its squashfs uses `zstd`
+  with 1 MiB blocks. The embedded squashfs SHA-256 is
+  `be34744fea22d7b0c7693ec78d631586aa2e8d7fc255488fccc787f38d3d2659`.
+  Its dpkg database has **459 packages**; the earlier 31 December build of this
+  root passed the ownership migration gate with `unowned_critical: []`,
+  `blockers: []`, and manifest digest
   `ce0433c94d321116d7515f7aba8f6da78138fe1581097374f70c5d5045831435`.
   `/usr/lib/aether-updates/client.py` matches the source at SHA-256
   `c97a9108f7a2bfdc0d344399af996447613e20c392a14ebc4825a593caf1be33`;
@@ -114,6 +115,36 @@ graphics, VMXNET3 networking, HDA audio. Builds ran on 16 build CPUs.
   exited 0 over HTTPS with `state: up-to-date`, `packages: []`, channel
   `development`, `automatic_installation: false` and
   `automatic_restart: false`; the trust is development bootstrap trust only.
+- **Installer manual partitioning and reformat warnings (1 January 2027 ISO):**
+  `build/desktop/scripts/test-installer-manual.sh` passed against the desktop
+  image root (`AETHER_TEST_ROOT=/opt/aether/desktop-system`). In the test a
+  kept EFI partition kept its filesystem UUID, an existing root partition was
+  reformatted with label `AETHER_ROOT` and PARTUUID
+  `4d930fbf-d515-4033-8860-36586b69500b`, a deleted partition was replaced by
+  a new swap partition in its space, fstab and signed UEFI files were correct
+  (including `sbverify`), and an invalid plan was rejected before the disk
+  changed. Pre-flight checks rejected an undersized new EFI partition
+  (32 MiB), `/boot` partition (64 MiB), root partition (4 GiB) and ext4 data
+  partition (8 MiB), two partitions that used the remaining space, and a kept
+  FAT32 partition that was not an EFI system partition; each failed before
+  the disk was changed. The automatic UEFI layout passed against an image root
+  with refreshed signed Secure Boot files (`INSTALLER_UEFI_PASS`,
+  `INSTALLER_BACKEND_PASS`). Manual legacy BIOS plans passed on disposable
+  20 GiB disk images with new GPT (BIOS boot, `/boot`, swap, `/`) and new MBR
+  (swap, `/`) layouts. The final ISO's extracted squashfs contains installer
+  SHA-256
+  `38cc5aba227a24d4f1703332dfca4074dbbed98a5de35312b8ae78d1279b0580`,
+  backend SHA-256
+  `e64fb9e0ad9f6587323b5be50f248f36b1cd8d5c222287eb6ad4485bd99a5046`,
+  the updated policy text and signed shim, GRUB and UKI files that pass
+  `sbverify` with `db.crt`. VMware Workstation booted the final ISO to the
+  live desktop with the **Try Aether** / **Install Aether** dialog. Offscreen
+  screenshots of the disk setup, manual partition table and review page with
+  the reformat warning were rendered and checked. Not verified on this ISO:
+  clicking through the full wizard in the booted VM, booting an installed
+  UEFI or BIOS system, partition resizing and installing alongside another
+  operating system. The earlier QEMU UEFI and BIOS clean-poweroff tests below
+  ran on the 31 December ISO, not on this rebuild.
 - **Live UEFI automatic repair test:** a disposable copy of the 19 December
   ISO had a test-only initrd service injected (the release ISO does not contain it).
   The service corrupted `/etc/xdg/kscreenlockerrc` and `/usr/bin/dolphin`

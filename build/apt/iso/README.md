@@ -15,7 +15,7 @@ Built on the 0.3 tree (`BASE=/opt/aether`):
 
 | ISO | Bytes | Notes |
 | --- | --- | --- |
-| `aether-0.3-x86_64.iso` | 1,886,269,440 | published asset: desktop + package manager + Aether Repair + system restore + Aether Restore desktop app + open-vm-tools userspace + signed Aether update client (development trust), rebuilt 2026-12-31 from `apt-root` by `build-package-manager-iso.sh` with image GRUB BIOS/UEFI modules |
+| `aether-0.3-x86_64.iso` | 2,138,302,464 | published asset: desktop + package manager + Aether Repair + system restore + Aether Restore desktop app + open-vm-tools userspace + signed Aether update client (development trust) + manual-partitioning installer and reformat warnings, rebuilt 2027-01-01 from `apt-root` with image GRUB BIOS/UEFI modules |
 | `aether-0.3-x86_64-unified.iso` | 1,987,491,840 | desktop + Nimbrel AI + Vector + package manager |
 
 The unified image is deliberately under GitHub Releases' 2 GiB per-asset cap
@@ -24,8 +24,17 @@ The unified image is deliberately under GitHub Releases' 2 GiB per-asset cap
 `aether-0.3-x86_64.iso`:
 
 ```
-sha256 36192ee76154cf01258e9500de8d1c8b909b2be11dd1fd279ea5dfaadceb8c8e
+sha256 470bff297eb33348eff7901146b25e6b808b73bd995cafc145ffcd2dadc94b1d
 ```
+
+The 1 January 2027 rebuild replaces the installer (SHA-256
+`38cc5aba227a24d4f1703332dfca4074dbbed98a5de35312b8ae78d1279b0580`), backend
+(SHA-256 `e64fb9e0ad9f6587323b5be50f248f36b1cd8d5c222287eb6ad4485bd99a5046`)
+and polkit policy in `apt-root` with the tested versions, then reassembles the
+ISO with `grub-mkrescue` and the image GRUB modules. Its squashfs uses `zstd`
+with 1 MiB blocks and has SHA-256
+`be34744fea22d7b0c7693ec78d631586aa2e8d7fc255488fccc787f38d3d2659`. The
+459-package dpkg database is unchanged.
 
 `aether-0.3-x86_64-unified.iso`:
 
@@ -52,13 +61,16 @@ selects the reviewed generated-file patterns (default:
 The manifest must describe the exact merged root, not a different base. This
 intentionally invalidates older synthetic-database build commands; a development
 image with an unmigrated database must not be presented as update-enabled. The
-released 0.3.3 ISO was packed through this gate; the older 0.3.2 snapshot
-predates it and remains labeled as requiring migration.
+31 December 2026 build of the 0.3.3 ISO was packed through this gate. The
+1 January 2027 rebuild replaced three installer files in that gated root and
+reassembled the ISO directly with `grub-mkrescue`; it did not rerun the gate.
+The older 0.3.2 snapshot predates the gate and remains labeled as requiring
+migration.
 
 The 31 December 2026 `apt-root` rebuild used manifest
 `/home/don/aether-recover/ownership-manifest-iso.json` (459 packages, digest
-`ce0433c94d321116d7515f7aba8f6da78138fe1581097374f70c5d5045831435`). Its
-embedded squashfs SHA-256 is
+`ce0433c94d321116d7515f7aba8f6da78138fe1581097374f70c5d5045831435`) and its
+then-embedded squashfs SHA-256 was
 `54447430d60e23cccedfa66afc115d6edeb4d092ab74502237f7c8688395442c`.
 `build-package-manager-iso.sh` runs in a private mount namespace with
 `apt-root/usr/lib/grub` bind-mounted and uses the image's `grub-mkrescue`, so

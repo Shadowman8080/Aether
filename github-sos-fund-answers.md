@@ -29,12 +29,14 @@ Still needed from you:
 1. Email Address: donjffrs@gmail.com [from your public commits — confirm]
 2. First name: Donald
 3. Last name: Jeffers
-4. City: [YOU-1]
-5. State or Province: [YOU-1]
+4. City: Great Falls
+5. State or Province: Montana
 6. Country: United States
 7. What is your GitHub Handle? `@Shadowman8080`
 8. What is your project? Please include the functionality the project provides
    and the type of project (application or library).
+
+   
 
 Aether Linux is an application/operating system distribution built entirely from
 pinned upstream source. Nothing is unpacked from another distribution and no
